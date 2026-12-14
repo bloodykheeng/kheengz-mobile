@@ -1,0 +1,23 @@
+# Kheengz mobile
+
+The Kheengz phone app: React Native with Expo (SDK 58, TypeScript, Expo Router), settled in the workspace's
+`docs/decisions.md` D9 (14 Dec 2026). First for vendors and their riders (order alerts, counter sales that survive a
+dropped network, barcode scanning, photos and video); buyers' screens later, while buyers keep the website.
+
+Read first, in this order:
+
+1. `../CLAUDE.md` (the workspace: the domain, conventions, how we work) and `../docs/decisions.md`, `../docs/lessons.md`.
+2. `AGENTS.md` here (Expo's own: versioned docs, never memory, for any Expo or React Native API).
+3. Coding notes: `ai-agents/who-i-am-and-how-i-work.md`, `ai-agents/navigation-and-client-pipeline.md` (React Native
+   section), `reactnative-expo/` (EAS builds), and the Flutter lessons that carry over (offline sync, the encrypted
+   device database, Reverb, push): `flutter/flutter-offline-desktop-and-mobile.md`,
+   `flutter/offline-field-app-lessons-letshego.md`.
+
+## Working here
+
+- Branch **`farouk`**; `main` holds only the first commit (the Expo starter). Commit and push only when asked.
+- The API is `../kheengz-laravel` (`/api/v1`, Sanctum tokens); reuse the web app's API types and rules
+  (`../kheengz-nextjs/services/types`), never invent fields.
+- This repository is **public**: no keys, tokens or `.env` in it, ever (`.gitignore` keeps every `.env` out).
+- Test on a phone with Expo Go (`npx expo start`, scan the QR code); a development build only once native modules
+  need it (`reactnative-expo/EAS_DEVELOPMENT_BUILD_GUIDE.md`). The Expo account and `eas login` are the owner's.

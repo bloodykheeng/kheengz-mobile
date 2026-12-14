@@ -30,8 +30,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# env files: never committed (the repository is public); .env.example says what is needed
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
