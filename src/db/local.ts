@@ -1,5 +1,5 @@
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
-import type { ShopOrder, ShopOrderStatus } from "@/lib/types";
+import type { SaleProduct, ShopOrder, ShopOrderStatus } from "@/lib/types";
 
 /**
  * The phone's own copy of the shop's data (D45, plan-mobile-app.md §3): the orders as Kheengz last sent them, the
@@ -10,7 +10,8 @@ import type { ShopOrder, ShopOrderStatus } from "@/lib/types";
 
 let opened: SQLiteDatabase | null = null;
 
-const SCHEMA_VERSION = 1;
+/** 2: the shops' products, to record a sale offline (D49). */
+const SCHEMA_VERSION = 2;
 
 export function db(): SQLiteDatabase {
   if (opened) return opened;
@@ -50,6 +51,14 @@ export function db(): SQLiteDatabase {
         done INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT);
+      CREATE TABLE IF NOT EXISTS products (
+        id TEXT PRIMARY KEY NOT NULL,
+        shop_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        updated_at TEXT,
+        data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS products_shop_name ON products (shop_id, name);
       PRAGMA user_version = ${SCHEMA_VERSION};
     `);
   }
@@ -58,7 +67,7 @@ export function db(): SQLiteDatabase {
 
 /** Forget everything on this phone (sign-out, or another person signing in). */
 export function wipe(): void {
-  db().execSync("DELETE FROM shop_orders; DELETE FROM outbox; DELETE FROM sync_state; DELETE FROM meta;");
+  db().execSync("DELETE FROM shop_orders; DELETE FROM products; DELETE FROM outbox; DELETE FROM sync_state; DELETE FROM meta;");
 }
 
 export function metaGet(key: string): string | null {
@@ -152,11 +161,58 @@ export function getOrder(id: string): ShopOrder | null {
 
 // ── Outbox ──────────────────────────────────────────────────────────────
 
+/** A sale recorded on this phone is gone from it (sent, or the person removed it). */
+export function deleteOrder(id: string): void {
+  db().runSync("DELETE FROM shop_orders WHERE id = ?", id);
+}
+
+// ── Products (to record a sale offline) ──────────────────────────────────
+
+export function saveProducts(rows: SaleProduct[]): void {
+  if (rows.length === 0) return;
+  const database = db();
+  database.withTransactionSync(() => {
+    for (const p of rows) {
+      database.runSync(
+        `INSERT INTO products (id, shop_id, name, updated_at, data) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, name = excluded.name, updated_at = excluded.updated_at, data = excluded.data`,
+        p.id, p.shop_id, p.name, p.updated_at, JSON.stringify(p),
+      );
+    }
+  });
+}
+
+export function keepOnlyProducts(ids: string[]): void {
+  const keep = new Set(ids);
+  const database = db();
+  const local = database.getAllSync<{ id: string }>("SELECT id FROM products");
+  database.withTransactionSync(() => {
+    for (const { id } of local) if (!keep.has(id)) database.runSync("DELETE FROM products WHERE id = ?", id);
+  });
+}
+
+/** A shop's products by name, typed text as text; a page at a time with how many in all. */
+export function searchProducts({ shopId, search, limit }: { shopId: string; search: string; limit: number }): { rows: SaleProduct[]; total: number } {
+  const q = search.trim();
+  const where = `shop_id = ?${q ? " AND name LIKE ? ESCAPE '\\'" : ""}`;
+  const params: (string | number)[] = [shopId, ...(q ? [like(q)] : [])];
+  const total = db().getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM products WHERE ${where}`, ...params)?.n ?? 0;
+  const rows = db()
+    .getAllSync<{ data: string }>(`SELECT data FROM products WHERE ${where} ORDER BY name, id LIMIT ?`, ...params, limit)
+    .map((r) => JSON.parse(r.data) as SaleProduct);
+  return { rows, total };
+}
+
+/** The shops this phone can record sales for (from their products). */
+export function saleShops(): { id: string; name: string }[] {
+  return db().getAllSync<{ id: string; name: string }>("SELECT DISTINCT shop_id AS id, json_extract(data, '$.shop_name') AS name FROM products ORDER BY name");
+}
+
 export type OutboxState = "waiting" | "refused";
 
 export interface OutboxRow {
   id: string;
-  kind: "order_move";
+  kind: "order_move" | "recorded_order";
   record_id: string;
   label: string;
   body: string;
@@ -172,6 +228,10 @@ export function outboxAdd(row: Pick<OutboxRow, "id" | "kind" | "record_id" | "la
 
 export function outboxWaiting(): OutboxRow[] {
   return db().getAllSync<OutboxRow>("SELECT * FROM outbox WHERE state = 'waiting' ORDER BY created_at, id");
+}
+
+export function outboxGet(id: string): OutboxRow | null {
+  return db().getFirstSync<OutboxRow>("SELECT * FROM outbox WHERE id = ?", id);
 }
 
 export function outboxFor(recordId: string): OutboxRow[] {
@@ -190,6 +250,16 @@ export function outboxDone(id: string): void {
 
 export function outboxRefuse(id: string, message: string): void {
   db().runSync("UPDATE outbox SET state = 'refused', message = ?, tries = tries + 1 WHERE id = ?", message, id);
+}
+
+/** A refused step sent again (after the stock was counted). */
+export function outboxRetry(id: string): void {
+  db().runSync("UPDATE outbox SET state = 'waiting', message = NULL WHERE id = ?", id);
+}
+
+/** Steps queued for a sale recorded here now belong to the order Kheengz made of it. */
+export function outboxRemap(fromRecordId: string, toRecordId: string): void {
+  db().runSync("UPDATE outbox SET record_id = ? WHERE record_id = ?", toRecordId, fromRecordId);
 }
 
 export function outboxTried(id: string): void {

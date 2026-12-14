@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useOrderCounts } from "@/lib/orders";
 import { Bell } from "@/components/Bell";
 import { BrandTitle, ShopsTitle } from "@/components/HeaderTitles";
+import { RecordButton } from "@/components/RecordButton";
 
 /**
  * The tabs: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Inner pages (an order, notifications)
@@ -34,6 +35,7 @@ export default function TabsLayout() {
           title: "Orders",
           headerTitle: () => <ShopsTitle />,
           headerTitleAlign: "left",
+          headerRight: () => <RecordButton />,
           tabBarIcon: ({ color }) => <Icon name="orders" size={24} color={color} />,
           tabBarBadge: waiting > 0 ? waiting : undefined,
           tabBarBadgeStyle: { backgroundColor: p.gold, color: "#1F1300", fontWeight: "700" },

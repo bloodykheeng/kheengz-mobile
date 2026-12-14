@@ -15,6 +15,33 @@ export type ShopOrderStatus =
   | "Cancelled"
   | "Returned";
 
+export type OrderChannel = "Marketplace" | "Walk-in" | "Phone call" | "WhatsApp";
+
+export type RecordedPayment = "Pay on delivery" | "Cash" | "Mobile Money to the shop";
+
+/** A shop's product as the phone gets it to record a sale (kheengz-laravel SaleProductResource). */
+export interface SaleVariant {
+  id: string;
+  label: string;
+  price: number;
+  price_breaks: { min_quantity: string; unit_price: number }[];
+  unit: { name: string; plural: string; allows_decimals: boolean };
+  track_stock: boolean;
+  /** Free when the phone last heard: a hint, Kheengz checks when the sale arrives. */
+  free: string | null;
+}
+
+export interface SaleProduct {
+  id: string;
+  shop_id: string;
+  shop_name: string;
+  name: string;
+  status: string;
+  photo_url: string | null;
+  variants: SaleVariant[];
+  updated_at: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -53,7 +80,13 @@ export interface ShopOrder {
   /** Each step: when it happened (`at`, the phone's time for a step taken offline) and when it reached Kheengz. */
   changes?: { id: string; from: string | null; to: ShopOrderStatus; actor: string; by: string | null; reason: string | null; at: string; reached_at: string; device: string | null }[];
   shop?: { id: string; name: string; vendor_id: string };
-  buyer: { name: string; phone: string };
+  /** A walk-in may leave no phone (D49). */
+  buyer: { name: string; phone: string | null };
+  /** How it came (D49): the marketplace, or a sale the shop recorded. */
+  channel?: OrderChannel;
+  recorded_at?: string | null;
+  /** On this phone only: a sale recorded here and not yet accepted by Kheengz (no number yet). */
+  local?: boolean;
   delivery?: { area: string | null; street: string | null; directions: string | null } | null;
   note?: string | null;
   rider?: { name: string; phone: string } | null;

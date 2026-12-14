@@ -40,6 +40,13 @@ runs the whole business from the phone, without the web, offline first. The plan
   phone); ten at a time, more as you scroll, pull to refresh.
 - **An order**: the buyer (tap to call), where to deliver (directions in Google Maps), the items and total, and a
   button for each move the API allows next (Send out asks which rider; Cancel or Came back ask why).
+- **Record a sale** (D49; "+ Record" in the Orders bar, "Record a sale" on Home), with or without a network: how it
+  came (walk-in, phone call, WhatsApp), what was sold from the shop's products on the phone (search, kinds with price and
+  free stock, quantity with − / +, the listed price or the shop's own), the buyer (optional for a walk-in), delivery or
+  collection with a fee and where, and how it was paid (a walk-in in cash or Mobile Money; an order also on delivery).
+  Saved at once as an order titled "Number when sent", steps can be taken on it offline, and when it reaches Kheengz
+  the screen follows it to its real number (`KZ...`). Refused (stock short): "Send again" after counting, or "Remove
+  this sale".
 - **More**: who is signed in; **Notifications** (the bell on Home with the unread count; tapping one marks it read
   and opens its order); **Looks**: as the phone, light or dark, kept on the phone; Sign out (warning about steps not
   yet sent); the app's version and server.

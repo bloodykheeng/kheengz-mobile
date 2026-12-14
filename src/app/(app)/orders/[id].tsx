@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { statusTone, usePalette, type Palette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
 import { dateTime, localPhone, ugx } from "@/lib/format";
 import type { Page, Rider, ShopOrder, ShopOrderStatus } from "@/lib/types";
 import { getOrder, outboxFor, saveOrders } from "@/db/local";
-import { dismissRefusal, moveOrder } from "@/sync/engine";
+import { currentId, dismissRefusal, moveOrder, removeLocalSale, retryRefused } from "@/sync/engine";
 import { useLocalRead } from "@/sync/store";
 import { useDialog } from "@/components/ui/Dialog";
 import { CardSkeleton } from "@/components/ui/Skeleton";
@@ -38,7 +38,9 @@ const NEEDS_REASON: ShopOrderStatus[] = ["Cancelled", "Returned"];
  * Kheengz.
  */
 export default function OrderScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id: opened } = useLocalSearchParams<{ id: string }>();
+  // A sale recorded here follows to the order Kheengz made of it once it arrives.
+  const id = useLocalRead(`current-id|${opened}`, () => currentId(opened));
   const p = usePalette();
   const dialog = useDialog();
   const [asking, setAsking] = useState<ShopOrderStatus | null>(null);
@@ -46,7 +48,7 @@ export default function OrderScreen() {
   // Read again whenever the phone's copy changes.
   const local = useLocalRead(`order|${id}`, () => getOrder(id));
   const steps = useLocalRead(`order-steps|${id}`, () => outboxFor(id));
-  const query = useQuery({ queryKey: ["shop-order", id], enabled: !local, queryFn: () => api<{ data: ShopOrder }>("GET", `shop-orders/${id}`).then((r) => r.data) });
+  const query = useQuery({ queryKey: ["shop-order", id], enabled: !local && !id.startsWith("local-"), queryFn: () => api<{ data: ShopOrder }>("GET", `shop-orders/${id}`).then((r) => r.data) });
   const order = local ?? query.data;
 
   const send = (body: { status: ShopOrderStatus; reason?: string; rider_id?: string; rider_name?: string; rider_phone?: string }) => {
@@ -58,10 +60,19 @@ export default function OrderScreen() {
     setAsking(null);
   };
 
+  // A sale recorded here that Kheengz refused: removed from the phone, after asking.
+  const removeSale = async () => {
+    if (!order) return;
+    if (await dialog.confirm({ title: "Remove this sale?", message: "It was never accepted by Kheengz, so nothing else changes. It cannot be undone.", confirmLabel: "Remove", danger: true })) {
+      removeLocalSale(order.id);
+      router.back();
+    }
+  };
+
   const press = async (to: ShopOrderStatus) => {
     if (to === "Out for delivery" || NEEDS_REASON.includes(to)) return setAsking(to);
     const label = MOVE_LABEL[to] ?? to;
-    if (await dialog.confirm({ title: `${label}?`, message: `Order ${order?.reference}. It is saved on this phone at once and sent to Kheengz, now or when the network is back.`, confirmLabel: label })) {
+    if (await dialog.confirm({ title: `${label}?`, message: `${order?.local ? "This order" : `Order ${order?.reference}`}. It is saved on this phone at once and sent to Kheengz, now or when the network is back.`, confirmLabel: label })) {
       send({ status: to });
     }
   };
@@ -87,6 +98,7 @@ export default function OrderScreen() {
   }
 
   const tone = statusTone(order.status, p);
+  const buyerPhone = order.buyer.phone;
   const moves = (order.next ?? []).filter((s) => MOVE_LABEL[s]);
   const forward = moves.filter((s) => !NEEDS_REASON.includes(s));
   const stops = moves.filter((s) => NEEDS_REASON.includes(s));
@@ -98,11 +110,26 @@ export default function OrderScreen() {
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.head}>
           <Text style={[styles.tag, { backgroundColor: tone.bg, color: tone.fg }]}>{order.status}</Text>
+          {order.channel && order.channel !== "Marketplace" && <Text style={[styles.tag, { backgroundColor: p.border, color: p.text }]}>{order.channel}</Text>}
           {order.confirm_by && order.status === "Placed" && <Text style={{ color: p.warningText }}>Confirm by {dateTime(order.confirm_by)}</Text>}
         </View>
+        {order.local && <Notice tone="info">Kheengz gives this sale its number when it arrives.</Notice>}
 
         {steps.map((s) =>
-          s.state === "refused" ? (
+          s.state === "refused" && s.kind === "recorded_order" ? (
+            <Notice
+              key={s.id}
+              tone="danger"
+              action={
+                <View style={styles.actions}>
+                  <Button compact variant="secondary" label="Remove this sale" onPress={() => void removeSale()} />
+                  <Button compact label="Send again" onPress={() => retryRefused(s.id)} />
+                </View>
+              }
+            >
+              {`${s.label} was not accepted by Kheengz: ${s.message ?? "no reason given"}`}
+            </Notice>
+          ) : s.state === "refused" ? (
             <Notice key={s.id} tone="danger" action={<Button compact variant="secondary" label="Understood" onPress={() => dismissRefusal(s.id)} />}>
               {`${s.label} was not accepted by Kheengz: ${s.message ?? "no reason given"} The order is shown as Kheengz has it.`}
             </Notice>
@@ -113,9 +140,13 @@ export default function OrderScreen() {
 
         <Card p={p} title="Buyer">
           <Text style={[styles.strong, { color: p.text }]}>{order.buyer.name}</Text>
-          <Pressable onPress={() => void Linking.openURL(`tel:+${order.buyer.phone.replace(/\D/g, "")}`)} accessibilityRole="link" accessibilityLabel={`Call ${order.buyer.name}`}>
-            <Text style={[styles.link, { color: p.brandText }]}>Call {localPhone(order.buyer.phone)}</Text>
-          </Pressable>
+          {buyerPhone ? (
+            <Pressable onPress={() => void Linking.openURL(`tel:${dialable(buyerPhone)}`)} accessibilityRole="link" accessibilityLabel={`Call ${order.buyer.name}`}>
+              <Text style={[styles.link, { color: p.brandText }]}>Call {localPhone(buyerPhone)}</Text>
+            </Pressable>
+          ) : (
+            <Text style={{ color: p.muted }}>No phone given</Text>
+          )}
         </Card>
 
         <Card p={p} title={order.fulfilment === "Delivery" ? "Deliver to" : "Collects from the shop"}>
@@ -171,6 +202,12 @@ export default function OrderScreen() {
       <MoveSheet to={asking} order={order} busy={false} onClose={() => setAsking(null)} onSend={send} />
     </>
   );
+}
+
+/** A number the phone can dial: digits with + and the country code, or as typed when local (0772...). */
+function dialable(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.startsWith("0") ? digits : `+${digits}`;
 }
 
 function Card({ p, title, children }: { p: Palette; title: string; children: ReactNode }) {
@@ -272,4 +309,5 @@ const styles = StyleSheet.create({
   choice: { borderWidth: 1, borderRadius: 12, padding: 12 },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
   sheetButtons: { flexDirection: "row", gap: 10, marginTop: 8 },
+  actions: { flexDirection: "row", gap: 10, justifyContent: "flex-end", flexWrap: "wrap" },
 });

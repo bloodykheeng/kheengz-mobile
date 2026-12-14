@@ -2,34 +2,48 @@ import NetInfo from "@react-native-community/netinfo";
 import { api, ApiError } from "@/lib/api";
 import { ulid } from "@/lib/ulid";
 import { nextSteps } from "@/lib/orders";
-import type { ShopOrder, ShopOrderStatus } from "@/lib/types";
+import type { OrderChannel, RecordedPayment, SaleProduct, ShopOrder, ShopOrderItem, ShopOrderStatus } from "@/lib/types";
 import {
   cursorOf,
+  deleteOrder,
   getOrder,
   keepOnlyOrders,
+  keepOnlyProducts,
+  metaGet,
+  metaSet,
   outboxAdd,
   outboxCounts,
   outboxDone,
+  outboxFor,
+  outboxGet,
   outboxRefuse,
+  outboxRemap,
+  outboxRetry,
   outboxTried,
   outboxWaiting,
   saveCursor,
   saveOrders,
+  saveProducts,
+  type OutboxRow,
 } from "@/db/local";
 import { bumpVersion, getSyncState, setSyncState } from "@/sync/store";
 
 /**
  * The phone's side of the sync (D45; kheengz-laravel docs/phone-app.md; coding notes
  * `architecture/offline-first-sync-at-scale.md`). One pass at a time: first the outbox (work done on the phone, sent
- * in the order it was done, each step with its own id so a repeat is the same step), then what changed on Kheengz
- * (one probe on the server's clock, then pages by cursor, each page saved in one transaction and its cursor kept, so a
+ * in the order it was done, each with its own id so a repeat is the same work), then what changed on Kheengz (one
+ * probe on the server's clock, then pages by cursor, each page saved in one transaction and its cursor kept, so a
  * dropped network carries on from that page). A refusal is kept with Kheengz's reason and the record put back as
  * Kheengz has it; no network just waits for the next pass.
  */
 
-/** The kinds this version of the app knows; others the server lists are left for a later app. */
-const KNOWN = ["shop_orders"] as const;
-type Kind = (typeof KNOWN)[number];
+/** The kinds this version of the app knows, and how each is kept; others the server lists wait for a later app. */
+const KINDS = {
+  shop_orders: { save: (rows: unknown[]) => saveOrders(rows as ShopOrder[]), keepOnly: keepOnlyOrders },
+  products: { save: (rows: unknown[]) => saveProducts(rows as SaleProduct[]), keepOnly: keepOnlyProducts },
+} as const;
+type Kind = keyof typeof KINDS;
+const KNOWN = Object.keys(KINDS) as Kind[];
 
 /** Rows a request: small for 2G and 3G (Letshego's choice); the API allows 2,000. */
 const PAGE = 200;
@@ -72,8 +86,13 @@ export async function firstDownload(): Promise<void> {
   const total = kinds.reduce((sum, k) => sum + (probe.counts?.[k] ?? 0), 0);
   let done = 0;
   setSyncState({ firstDownload: { done, total } });
-  for (const kind of kinds) {
+  for (const kind of KNOWN) {
     if (cursorOf(kind)?.done === 1) continue;
+    // A kind this person may not download (no shop yet) is done, empty.
+    if (!kinds.includes(kind)) {
+      saveCursor(kind, { server_time: probe.server_time, next: null, done: 1 });
+      continue;
+    }
     await pullKind(kind, null, probe.server_time, (n) => {
       done += n;
       setSyncState({ firstDownload: { done, total } });
@@ -105,26 +124,49 @@ async function pass(): Promise<void> {
   }
 }
 
-/** Each waiting step in the order it was done. A refusal is kept with its reason; no network stops the pass. */
+/** Each waiting piece of work in the order it was done. A refusal is kept with its reason; no network stops the pass. */
 async function pushOutbox(): Promise<void> {
-  for (const row of outboxWaiting()) {
+  for (const listed of outboxWaiting()) {
+    // Read again: a sale accepted just before may have moved this step onto Kheengz's order.
+    const row = outboxGet(listed.id);
+    if (!row || row.state !== "waiting") continue;
+    // A step for a sale not yet accepted (refused, or still waiting) waits behind it, without stopping the rest.
+    if (row.kind === "order_move" && row.record_id.startsWith("local-")) continue;
     try {
-      const result = await api<{ message: string; data: ShopOrder }>("POST", `shop-orders/${row.record_id}/status`, { body: JSON.parse(row.body) });
-      saveOrders([result.data]);
-      outboxDone(row.id);
+      if (row.kind === "recorded_order") await sendRecorded(row);
+      else await sendMove(row);
     } catch (e) {
       if (!(e instanceof ApiError) || e.offline || e.status >= 500 || e.status === 429) {
         outboxTried(row.id);
         throw e instanceof ApiError ? e : new ApiError("No connection to Kheengz.", 0);
       }
-      // Kheengz said no (the buyer cancelled, someone else moved it, the 24 hours ran out): keep why, and put the
-      // order back as Kheengz has it.
+      // Kheengz said no: keep why. A move puts the order back as Kheengz has it; a sale stays on the phone to be
+      // sent again (after the stock is counted) or removed.
       outboxRefuse(row.id, e.message);
-      await refetchOrders([row.record_id]);
+      if (row.kind === "order_move" && !row.record_id.startsWith("local-")) await refetchOrders([row.record_id]);
     }
     refreshCounts();
     bumpVersion();
   }
+}
+
+async function sendMove(row: OutboxRow): Promise<void> {
+
+  const result = await api<{ message: string; data: ShopOrder }>("POST", `shop-orders/${row.record_id}/status`, { body: JSON.parse(row.body) });
+  saveOrders([result.data]);
+  outboxDone(row.id);
+}
+
+async function sendRecorded(row: OutboxRow): Promise<void> {
+  const body = JSON.parse(row.body) as { shop_id: string } & Record<string, unknown>;
+  const { shop_id: shopId, ...sale } = body;
+  const result = await api<{ message: string; data: ShopOrder }>("POST", `shops/${shopId}/recorded-orders`, { body: sale });
+  // The phone's stand-in becomes Kheengz's order: steps already taken on it follow it, and so does a screen open on it.
+  metaSet(`sent:${row.record_id}`, result.data.id);
+  deleteOrder(row.record_id);
+  saveOrders([result.data]);
+  outboxRemap(row.record_id, result.data.id);
+  outboxDone(row.id);
 }
 
 async function refetchOrders(ids: string[]): Promise<void> {
@@ -141,19 +183,24 @@ async function pullChanges(): Promise<void> {
   for (const kind of KNOWN) {
     if (!probe.kinds.includes(kind)) continue;
     if (probe.changed.includes(kind)) await pullKind(kind, cursorOf(kind)?.server_time ?? null, probe.server_time);
+    const reach = await api<{ ids: string[] }>("GET", `sync/${kind}/ids`);
+    // Sales recorded here and not yet sent are not Kheengz's yet: keep them.
+    KINDS[kind].keepOnly([...reach.ids, ...outboxWaitingRecords()]);
   }
-  const reach = await api<{ ids: string[] }>("GET", "sync/shop_orders/ids");
-  keepOnlyOrders(reach.ids);
+}
+
+function outboxWaitingRecords(): string[] {
+  return outboxWaiting().map((r) => r.record_id);
 }
 
 /** Pages of one kind since `since`, from where the last pass stopped; the kind's time moves on only at the end. */
 async function pullKind(kind: Kind, since: string | null, serverTime: string, onRows?: (n: number) => void): Promise<void> {
   let after = cursorOf(kind)?.next ?? null;
   do {
-    const page = await api<PageOf<ShopOrder>>("GET", `sync/${kind}`, { query: { since, after, limit: PAGE } });
-    // A move waiting on this phone stays as the phone shows it until it is sent.
-    const waiting = new Set(outboxWaiting().map((r) => r.record_id));
-    saveOrders(page.data.filter((o) => !waiting.has(o.id)));
+    const page = await api<PageOf<{ id: string }>>("GET", `sync/${kind}`, { query: { since, after, limit: PAGE } });
+    // A record with work waiting on this phone stays as the phone shows it until the work is sent.
+    const waiting = new Set(outboxWaitingRecords());
+    KINDS[kind].save(page.data.filter((r) => !waiting.has(r.id)));
     after = page.next;
     saveCursor(kind, { next: after });
     onRows?.(page.data.length);
@@ -174,6 +221,107 @@ export function moveOrder(order: ShopOrder, body: { status: ShopOrderStatus; rea
   refreshCounts();
   bumpVersion();
   void syncNow().catch(() => undefined);
+}
+
+export interface RecordedSale {
+  shop: { id: string; name: string };
+  channel: Exclude<OrderChannel, "Marketplace">;
+  name: string;
+  phone: string;
+  fulfilment: "Delivery" | "Collect";
+  payment_method: RecordedPayment;
+  delivery_fee: number;
+  street: string;
+  directions: string;
+  note: string;
+  lines: { variant_id: string; quantity: string; unit_price: number; item: ShopOrderItem }[];
+}
+
+/**
+ * Record a sale the shop made itself (D49), online or not: kept on the phone at once as an order without a number
+ * ("Number when sent") and sent by the next pass; Kheengz gives the number when it arrives. Returns the phone's id for
+ * it, to open it.
+ */
+export function recordSale(sale: RecordedSale): string {
+  const id = ulid();
+  const at = new Date().toISOString();
+  const walkIn = sale.channel === "Walk-in";
+  const fulfilment = walkIn ? "Collect" : sale.fulfilment;
+  const itemsTotal = sale.lines.reduce((sum, l) => sum + l.item.line_total, 0);
+  const deliveryFee = fulfilment === "Delivery" ? sale.delivery_fee : 0;
+  const status: ShopOrderStatus = walkIn ? "Collected" : "Confirmed";
+  const localId = `local-${id}`;
+
+  outboxAdd({
+    id,
+    kind: "recorded_order",
+    record_id: localId,
+    label: walkIn ? "Walk-in sale" : `${sale.channel} order`,
+    created_at: at,
+    body: JSON.stringify({
+      shop_id: sale.shop.id,
+      id,
+      channel: sale.channel,
+      recorded_at: at,
+      name: sale.name.trim() || null,
+      phone: sale.phone.trim() || null,
+      fulfilment: walkIn ? null : fulfilment,
+      payment_method: sale.payment_method,
+      delivery_fee: deliveryFee,
+      street: sale.street.trim() || null,
+      directions: sale.directions.trim() || null,
+      note: sale.note.trim() || null,
+      lines: sale.lines.map(({ variant_id, quantity, unit_price }) => ({ variant_id, quantity, unit_price })),
+    }),
+  });
+  saveOrders([
+    {
+      id: localId,
+      local: true,
+      reference: "Number when sent",
+      status,
+      next: walkIn ? [] : nextSteps(status, fulfilment),
+      fulfilment,
+      payment_method: sale.payment_method,
+      delivery_fee: deliveryFee,
+      items_total: itemsTotal,
+      total: itemsTotal + deliveryFee,
+      items_count: sale.lines.length,
+      confirm_by: null,
+      created_at: at,
+      channel: sale.channel,
+      recorded_at: at,
+      shop: { id: sale.shop.id, name: sale.shop.name, vendor_id: "" },
+      buyer: { name: sale.name.trim() || "Walk-in buyer", phone: sale.phone.trim() || null },
+      delivery: fulfilment === "Delivery" ? { area: null, street: sale.street.trim() || null, directions: sale.directions.trim() || null } : null,
+      note: sale.note.trim() || null,
+      items: sale.lines.map((l) => l.item),
+    },
+  ]);
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
+  return localId;
+}
+
+/** A refused sale sent again (after counting the stock), or removed from the phone. */
+export function retryRefused(id: string): void {
+  outboxRetry(id);
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
+}
+
+export function removeLocalSale(localId: string): void {
+  for (const row of outboxFor(localId)) outboxDone(row.id);
+  deleteOrder(localId);
+  refreshCounts();
+  bumpVersion();
+}
+
+/** The order a sale recorded here became on Kheengz, once it arrived (or the same id until then). */
+export function currentId(id: string): string {
+  return id.startsWith("local-") ? (metaGet(`sent:${id}`) ?? id) : id;
 }
 
 /** Forget a refusal the person has read. */

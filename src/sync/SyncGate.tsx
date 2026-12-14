@@ -90,13 +90,13 @@ function GateFor({ userId, children }: { userId: string; children: ReactNode }) 
       <View style={styles.body}>
         <Text style={[styles.title, { color: p.text }]}>Getting your shop ready</Text>
         <Text style={{ color: p.muted, fontSize: 15, lineHeight: 21 }}>
-          This happens once on this phone. Your orders come down now, so the app works even when the network is off.
+          This happens once on this phone. Your orders and products come down now, so the app works even when the network is off.
         </Text>
         <View style={[styles.bar, { backgroundColor: p.border }]}>
           <View style={[styles.fill, { backgroundColor: p.brand, width: `${percent ?? 0}%` }]} />
         </View>
         <Text style={{ color: p.text, fontWeight: "700" }}>
-          {progress ? `${percent ?? 0}% · ${progress.done.toLocaleString("en-UG")} of ${progress.total.toLocaleString("en-UG")} orders` : "Starting…"}
+          {progress ? `${percent ?? 0}% · ${progress.done.toLocaleString("en-UG")} of ${progress.total.toLocaleString("en-UG")} records` : "Starting…"}
         </Text>
         {sync.firstDownloadProblem ? (
           <Notice tone="warning" action={<Button compact variant="secondary" label="Try now" onPress={() => void download()} />}>

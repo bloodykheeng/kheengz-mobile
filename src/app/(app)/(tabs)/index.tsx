@@ -10,6 +10,7 @@ import { PERIODS, periodRange, rangeLabel, type PeriodKey } from "@/lib/period";
 import type { AttentionKey, Compared, Overview } from "@/lib/types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
+import { Button } from "@/components/ui/Button";
 import { FigureSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { SyncLine } from "@/sync/SyncLine";
 
@@ -60,6 +61,8 @@ export default function Home() {
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={p.brand} colors={[p.brand]} />}
     >
       <Text style={[styles.hello, { color: p.text }]}>{greeting()}{user ? `, ${user.name.split(" ")[0]}` : ""}</Text>
+
+      <Button icon="orders" label="Record a sale" variant="secondary" onPress={() => router.push("/record")} />
 
       {offline && data && <Notice tone="warning">{`Offline. These figures are from ${dateTime(new Date(query.dataUpdatedAt).toISOString())}.`}</Notice>}
 
