@@ -21,12 +21,24 @@ const EVERY = 60_000;
  * comes back to the front, and once a minute.
  */
 export function SyncGate({ children }: { children: ReactNode }) {
-  const { user, signOut } = useSession();
+  const { user } = useSession();
+  const p = usePalette();
+  // Nothing is read or downloaded before the phone knows whose copy it is.
+  if (!user) return <ActivityIndicator style={{ flex: 1, backgroundColor: p.background }} color={p.brand} />;
+  return (
+    <GateFor key={user.id} userId={user.id}>
+      {children}
+    </GateFor>
+  );
+}
+
+function GateFor({ userId, children }: { userId: string; children: ReactNode }) {
+  const { signOut } = useSession();
   const p = usePalette();
   const sync = useSyncState();
   // The phone's copy is claimed for this person first (another person's data is wiped), then: downloaded before?
   const [ready, setReady] = useState(() => {
-    if (user) claimFor(user.id);
+    claimFor(userId);
     return firstDownloadDone();
   });
 

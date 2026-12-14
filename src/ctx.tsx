@@ -73,13 +73,14 @@ export function SessionProvider({ children }: PropsWithChildren) {
       if (stored && !cancelled) {
         setApiSession(stored, () => void forget());
         setToken(stored);
-        if (storedUser) setUser(JSON.parse(storedUser) as User);
+        const kept = storedUser ? (JSON.parse(storedUser) as Partial<User>) : null;
+        if (kept?.id && kept.name) setUser(kept as User);
       }
       if (!cancelled) setLoading(false);
       if (!stored) return;
       try {
-        const profile = await api<{ data?: User } & Partial<User>>("GET", "auth/profile");
-        const fresh = (profile.data ?? profile) as User;
+        // `GET auth/profile` answers `{ message, user, permissions }`.
+        const { user: fresh } = await api<{ user: User }>("GET", "auth/profile");
         if (!cancelled) {
           setUser(fresh);
           await SecureStore.setItemAsync(USER_KEY, JSON.stringify(fresh));
