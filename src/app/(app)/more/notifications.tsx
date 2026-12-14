@@ -3,8 +3,9 @@ import { Stack } from "expo-router";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
-import { timeAgo } from "@/lib/format";
-import { openNotice, type Notice as NoticeItem } from "@/lib/notifications";
+import { dateTime, timeAgo } from "@/lib/format";
+import { openOrder, orderOf, type Notice as NoticeItem } from "@/lib/notifications";
+import { useDialog } from "@/components/ui/Dialog";
 import type { Page } from "@/lib/types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
@@ -13,12 +14,14 @@ import { RowSkeleton } from "@/components/ui/Skeleton";
 const KIND_ICON: Record<string, IconName> = { warning: "clock", danger: "alert", success: "check" };
 
 /**
- * The bell's notices (`GET v1/notifications`), newest first, unread ones marked; tapping one marks it read and opens
- * what it is about where the app has it (an order). "Mark all read" clears the bell. Needs the network; offline it
- * keeps what was last loaded and says so.
+ * The bell's notices (`GET v1/notifications`), newest first, unread ones marked. Tapping one opens it to read (and
+ * marks it read); going to what it is about is a button inside it ("Open the order"), never every tap
+ * (bloodykheeng, 14 Dec 2026: "not always one wants to route; they may just want to view or read it"). "Mark all read"
+ * clears the bell. Needs the network; offline it keeps what was last loaded and says so.
  */
 export default function Notifications() {
   const p = usePalette();
+  const dialog = useDialog();
   const queryClient = useQueryClient();
   const query = useInfiniteQuery({
     queryKey: ["notifications", "list"],
@@ -35,6 +38,17 @@ export default function Notifications() {
   });
   const readAll = useMutation({ mutationFn: () => api("POST", "notifications/read-all"), onSettled: refresh });
   const unread = items.some((n) => !n.read_at);
+
+  const view = async (item: NoticeItem) => {
+    if (!item.read_at) read.mutate(item.id);
+    const order = orderOf(item);
+    const message = `${item.body}\n\n${dateTime(item.created_at)}`;
+    if (order) {
+      if (await dialog.confirm({ title: item.title, message, confirmLabel: "Open the order", cancelLabel: "Close" })) openOrder(order);
+    } else {
+      await dialog.notice({ title: item.title, message, confirmLabel: "Close" });
+    }
+  };
   const offline = query.isError && query.error instanceof ApiError && query.error.offline;
 
   return (
@@ -76,10 +90,7 @@ export default function Notifications() {
           ListEmptyComponent={query.isError ? undefined : <Text style={[styles.empty, { color: p.muted }]}>{"Nothing yet. New orders and Kheengz's messages show here."}</Text>}
           renderItem={({ item }) => (
             <Pressable
-              onPress={() => {
-                if (!item.read_at) read.mutate(item.id);
-                openNotice(item);
-              }}
+              onPress={() => void view(item)}
               accessibilityRole="button"
               accessibilityLabel={`${item.read_at ? "" : "Unread. "}${item.title}. ${item.body}`}
               style={({ pressed }) => [styles.row, { backgroundColor: item.read_at ? p.card : p.brandSoft, borderColor: item.read_at ? p.border : p.brand, opacity: pressed ? 0.85 : 1 }]}
@@ -87,7 +98,7 @@ export default function Notifications() {
               <Icon name={KIND_ICON[item.kind] ?? "info"} size={20} color={item.kind === "danger" ? p.danger : item.kind === "warning" ? p.warningText : p.brandText} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: p.text, fontWeight: item.read_at ? "600" : "800", fontSize: 15 }}>{item.title}</Text>
-                <Text style={{ color: p.muted, fontSize: 14, lineHeight: 19 }}>{item.body}</Text>
+                <Text style={{ color: p.muted, fontSize: 14, lineHeight: 19 }} numberOfLines={2}>{item.body}</Text>
                 <Text style={{ color: p.muted, fontSize: 12 }}>{timeAgo(item.created_at)}</Text>
               </View>
             </Pressable>

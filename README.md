@@ -7,8 +7,10 @@ runs the whole business from the phone, without the web, offline first. The plan
 
 ## What it does now
 
-- **The opening** (D48): the crown drops onto the K, "Kheengz" rises, then "Shop like royalty." and "Every buyer is
-  royalty here.", while the app starts (never an extra wait), then it fades into the app; still with reduce motion.
+- **The opening** (D48): the crown drops onto the K, "Kheengz" rises with a gold shine, then "Shop like a king. Be
+  served like a queen." a word at a time, "king" and "queen" in gold under a sparkling crown; it lifts away onto the
+  app (about 3.5 s, while the app starts); still with reduce motion.
+- **Notifications open to be read**: tapping one shows it whole and marks it read; "Open the order" is a button in it.
 - **Getting in**
   - **Sign in** with email, phone or username and the password (Show / Hide), each box saying what is wrong under
     it in red. The API lets only vendors' people into this app and refuses others before any token exists, with

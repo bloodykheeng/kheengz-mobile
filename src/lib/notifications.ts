@@ -23,8 +23,11 @@ export function useUnreadCount() {
   });
 }
 
-/** Open what a notice is about, where the app has it (an order); otherwise it is only marked read. */
-export function openNotice(notice: Notice): void {
-  const order = notice.link?.match(/^\/dashboard\/orders\/([0-9a-z]{26})/i)?.[1];
-  if (order) router.push({ pathname: "/orders/[id]", params: { id: order.toLowerCase() } });
+/** The order a notice is about, when the app has a screen for it ("/dashboard/orders/<id>"); null otherwise. */
+export function orderOf(notice: Notice): string | null {
+  return notice.link?.match(/^\/dashboard\/orders\/([0-9a-z]{26})/i)?.[1]?.toLowerCase() ?? null;
+}
+
+export function openOrder(id: string): void {
+  router.push({ pathname: "/orders/[id]", params: { id } });
 }

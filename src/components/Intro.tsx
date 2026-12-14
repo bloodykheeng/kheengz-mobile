@@ -1,21 +1,36 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SplashScreen } from "expo-router";
-import Animated, { Easing, FadeOut, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from "react-native-reanimated";
+import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { Icon } from "@/components/ui/Icon";
+import { IntroWords } from "@/components/IntroWords";
 
 /** Kheengz's royal green and gold (workspace D8), the native splash's own green so the hand-over does not flash. */
 const GREEN = "#0E5E45";
 const GOLD = "#D9A21B";
 
-/** The brand line (bloodykheeng, 14 Dec 2026: "shop with us and you'll be served like a prince or princess"). */
-export const TAGLINE = "Shop like royalty.";
-export const SUBLINE = "Every buyer is royalty here.";
+/**
+ * The way out (bloodykheeng: "improve the exit"): the opening rises a little, grows and dissolves, like a curtain
+ * lifting onto the app, instead of a plain fade.
+ */
+const liftAway = () => {
+  "worklet";
+  const curve = { duration: 650, easing: Easing.bezier(0.4, 0, 0.2, 1) };
+  return {
+    initialValues: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] },
+    animations: { opacity: withTiming(0, curve), transform: [{ translateY: withTiming(-60, curve) }, { scale: withTiming(1.12, curve) }] },
+  };
+};
+
+/** The brand line (D48; bloodykheeng chose it, 14 Dec 2026). */
+export const TAGLINE = "Shop like a king.";
+export const SUBLINE = "Be served like a queen.";
 
 /**
  * The opening on a cold start: the crown drops onto the Kheengz mark, the name rises, the tagline follows, then it
  * fades into the app. It plays while the app starts (the session read, the first screen drawn), never as an extra wait:
- * once the app is ready and the animation has had its moment (about 1.4 s) it fades out. With "reduce motion" on, the
+ * once the app is ready and the animation has had its moment (about 3.5 s, unhurried: bloodykheeng found 1.4 s too fast)
+ * it fades out. The tagline arrives a word at a time, \"king\" and \"queen\" landing in gold under a sparkling crown. With "reduce motion" on, the
  * same picture without movement. Shown once per start of the app.
  */
 export function Intro({ ready }: { ready: boolean }) {
@@ -28,7 +43,6 @@ export function Intro({ ready }: { ready: boolean }) {
   const mark = useSharedValue(reduce ? 1 : 0.6);
   const markOpacity = useSharedValue(reduce ? 1 : 0);
   const name = useSharedValue(reduce ? 1 : 0);
-  const line = useSharedValue(reduce ? 1 : 0);
   const shine = useSharedValue(0);
 
   useEffect(() => {
@@ -36,28 +50,27 @@ export function Intro({ ready }: { ready: boolean }) {
     void SplashScreen.hideAsync();
     if (reduce) return;
     const ease = Easing.out(Easing.cubic);
-    mark.value = withSpring(1, { damping: 12, stiffness: 140 });
-    markOpacity.value = withTiming(1, { duration: 260 });
-    crownY.value = withDelay(180, withSpring(0, { damping: 9, stiffness: 160 }));
-    crownTurn.value = withDelay(180, withSequence(withTiming(8, { duration: 220 }), withSpring(0, { damping: 6 })));
-    name.value = withDelay(420, withTiming(1, { duration: 420, easing: ease }));
-    line.value = withDelay(760, withTiming(1, { duration: 420, easing: ease }));
-    shine.value = withDelay(900, withTiming(1, { duration: 500, easing: Easing.inOut(Easing.quad) }, (done) => {
+    mark.value = withSpring(1, { damping: 14, stiffness: 70 });
+    markOpacity.value = withTiming(1, { duration: 500 });
+    crownY.value = withDelay(500, withSpring(0, { damping: 10, stiffness: 90 }));
+    crownTurn.value = withDelay(500, withSequence(withTiming(8, { duration: 380 }), withSpring(0, { damping: 7, stiffness: 80 })));
+    name.value = withDelay(1050, withTiming(1, { duration: 650, easing: ease }));
+    // The shine crosses the rule as the last royal word lands; the opening is done when it has passed.
+    shine.value = withDelay(2750, withTiming(1, { duration: 800, easing: Easing.inOut(Easing.quad) }, (done) => {
       if (done) runOnJS(setPlayed)(true);
     }));
-  }, [reduce, crownY, crownTurn, mark, markOpacity, name, line, shine]);
+  }, [reduce, crownY, crownTurn, mark, markOpacity, name, shine]);
 
   const crownStyle = useAnimatedStyle(() => ({ transform: [{ translateY: crownY.value }, { rotate: `${crownTurn.value}deg` }] }));
   const markStyle = useAnimatedStyle(() => ({ opacity: markOpacity.value, transform: [{ scale: mark.value }] }));
   const nameStyle = useAnimatedStyle(() => ({ opacity: name.value, transform: [{ translateY: (1 - name.value) * 14 }] }));
-  const lineStyle = useAnimatedStyle(() => ({ opacity: line.value, transform: [{ translateY: (1 - line.value) * 10 }] }));
   const shineStyle = useAnimatedStyle(() => ({ opacity: shine.value < 1 ? 1 : 0, transform: [{ translateX: -120 + shine.value * 240 }] }));
 
   // Ready and seen: gone, fading out as it leaves.
   if (ready && played) return null;
 
   return (
-    <Animated.View exiting={FadeOut.duration(320)} style={[StyleSheet.absoluteFill, styles.screen]} accessible accessibilityLabel={`Kheengz. ${TAGLINE} ${SUBLINE}`}>
+    <Animated.View exiting={liftAway} style={[StyleSheet.absoluteFill, styles.screen]} accessible accessibilityLabel={`Kheengz. ${TAGLINE} ${SUBLINE}`}>
       <View style={styles.centre}>
         <Animated.View style={crownStyle}>
           <Icon name="crown" size={44} color={GOLD} />
@@ -71,10 +84,10 @@ export function Intro({ ready }: { ready: boolean }) {
             <Animated.View style={[styles.shine, shineStyle]} />
           </View>
         </Animated.View>
-        <Animated.View style={[styles.lines, lineStyle]}>
-          <Text style={styles.tagline}>{TAGLINE}</Text>
-          <Text style={styles.subline}>{SUBLINE}</Text>
-        </Animated.View>
+        <View style={styles.lines}>
+          <IntroWords text={TAGLINE} royal="king" start={1400} still={reduce} style={styles.tagline} />
+          <IntroWords text={SUBLINE} royal="queen" start={2150} still={reduce} style={styles.subline} />
+        </View>
       </View>
     </Animated.View>
   );
@@ -91,5 +104,5 @@ const styles = StyleSheet.create({
   shine: { width: 60, height: 3, backgroundColor: "#FFF3C4" },
   lines: { alignItems: "center", marginTop: 18, gap: 6 },
   tagline: { color: GOLD, fontSize: 22, fontWeight: "800", textAlign: "center" },
-  subline: { color: "rgba(255,255,255,0.8)", fontSize: 15, textAlign: "center" },
+  subline: { color: "#FFFFFF", fontSize: 19, fontWeight: "700", textAlign: "center" },
 });
