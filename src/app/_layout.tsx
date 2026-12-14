@@ -6,6 +6,7 @@ import { SessionProvider, useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { ThemeChoiceProvider } from "@/lib/theme";
 import { DialogProvider } from "@/components/ui/Dialog";
+import { Intro } from "@/components/Intro";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -25,8 +26,8 @@ export default function Root() {
         <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
           <DialogProvider>
             <SessionProvider>
-              <SplashController />
               <RootNavigator />
+              <StartIntro />
             </SessionProvider>
           </DialogProvider>
         </ThemeProvider>
@@ -35,10 +36,10 @@ export default function Root() {
   );
 }
 
-function SplashController() {
+/** The opening animation over the first screen, until the stored session is read (it hides the native splash). */
+function StartIntro() {
   const { isLoading } = useSession();
-  if (!isLoading) SplashScreen.hide();
-  return null;
+  return <Intro ready={!isLoading} />;
 }
 
 function RootNavigator() {

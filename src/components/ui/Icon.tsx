@@ -33,6 +33,7 @@ const ICONS = {
   down: { ios: "arrow.down.right", android: "trending_down" },
   server: { ios: "server.rack", android: "dns" },
   bell: { ios: "bell", android: "notifications" },
+  crown: { ios: "crown.fill", android: "crown" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

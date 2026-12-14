@@ -7,6 +7,8 @@ runs the whole business from the phone, without the web, offline first. The plan
 
 ## What it does now
 
+- **The opening** (D48): the crown drops onto the K, "Kheengz" rises, then "Shop like royalty." and "Every buyer is
+  royalty here.", while the app starts (never an extra wait), then it fades into the app; still with reduce motion.
 - **Getting in**
   - **Sign in** with email, phone or username and the password (Show / Hide), each box saying what is wrong under
     it in red. The API lets only vendors' people into this app and refuses others before any token exists, with
