@@ -19,5 +19,7 @@ Read first, in this order:
 - The API is `../kheengz-laravel` (`/api/v1`, Sanctum tokens); reuse the web app's API types and rules
   (`../kheengz-nextjs/services/types`), never invent fields.
 - This repository is **public**: no keys, tokens or `.env` in it, ever (`.gitignore` keeps every `.env` out).
+- **Test it yourself on bloodykheeng's Android phone over USB** before saying a screen works (adb screenshots, taps,
+  Wi-Fi off for offline): coding notes `reactnative-expo/test-on-a-usb-phone-with-adb.md`.
 - Test on a phone with Expo Go (`npx expo start`, scan the QR code); a development build only once native modules
   need it (`reactnative-expo/EAS_DEVELOPMENT_BUILD_GUIDE.md`). The Expo account and `eas login` are the owner's.
