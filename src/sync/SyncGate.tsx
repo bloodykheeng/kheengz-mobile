@@ -24,7 +24,7 @@ export function SyncGate({ children }: { children: ReactNode }) {
   const { user } = useSession();
   const p = usePalette();
   // Nothing is read or downloaded before the phone knows whose copy it is.
-  if (!user) return <ActivityIndicator style={{ flex: 1, backgroundColor: p.background }} color={p.brand} />;
+  if (!user) return <View style={{ flex: 1, backgroundColor: p.background }} />;
   return (
     <GateFor key={user.id} userId={user.id}>
       {children}

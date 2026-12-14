@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { statusTone, usePalette, type Palette } from "@/constants/brand";
@@ -8,7 +8,9 @@ import { dateTime, localPhone, ugx } from "@/lib/format";
 import type { Page, Rider, ShopOrder, ShopOrderStatus } from "@/lib/types";
 import { getOrder, outboxFor, saveOrders } from "@/db/local";
 import { dismissRefusal, moveOrder } from "@/sync/engine";
-import { useLocalRead, useSyncState } from "@/sync/store";
+import { useLocalRead } from "@/sync/store";
+import { useDialog } from "@/components/ui/Dialog";
+import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SyncLine } from "@/sync/SyncLine";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
@@ -38,7 +40,7 @@ const NEEDS_REASON: ShopOrderStatus[] = ["Cancelled", "Returned"];
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const p = usePalette();
-  const sync = useSyncState();
+  const dialog = useDialog();
   const [asking, setAsking] = useState<ShopOrderStatus | null>(null);
 
   // Read again whenever the phone's copy changes.
@@ -51,20 +53,28 @@ export default function OrderScreen() {
     if (!order) return;
     const label = MOVE_LABEL[body.status] ?? body.status;
     if (!local) saveOrders([order]);
+    // Saved at once; the order shows it waiting (or the sync line, sent) without a pop-up after every step.
     moveOrder(order, body, label);
     setAsking(null);
-    Alert.alert(`${label}: saved`, sync.online ? "Sending it to Kheengz now." : "It is kept on this phone and sent when the network is back.");
   };
 
-  const press = (to: ShopOrderStatus) => {
+  const press = async (to: ShopOrderStatus) => {
     if (to === "Out for delivery" || NEEDS_REASON.includes(to)) return setAsking(to);
-    Alert.alert(`${MOVE_LABEL[to] ?? to}?`, `${order?.reference}`, [
-      { text: "Not now", style: "cancel" },
-      { text: MOVE_LABEL[to] ?? to, onPress: () => send({ status: to }) },
-    ]);
+    const label = MOVE_LABEL[to] ?? to;
+    if (await dialog.confirm({ title: `${label}?`, message: `Order ${order?.reference}. It is saved on this phone at once and sent to Kheengz, now or when the network is back.`, confirmLabel: label })) {
+      send({ status: to });
+    }
   };
 
-  if (!order && query.isPending) return <ActivityIndicator style={{ flex: 1 }} color={p.brand} />;
+  if (!order && query.isPending) {
+    return (
+      <View style={styles.body}>
+        <CardSkeleton lines={2} />
+        <CardSkeleton lines={3} />
+        <CardSkeleton lines={4} />
+      </View>
+    );
+  }
   if (!order) {
     return (
       <View style={styles.centre}>
@@ -146,13 +156,13 @@ export default function OrderScreen() {
         </Card>
 
         {forward.map((to) => (
-          <Pressable key={to} onPress={() => press(to)} accessibilityRole="button"
+          <Pressable key={to} onPress={() => void press(to)} accessibilityRole="button"
             style={({ pressed }) => [styles.primary, { backgroundColor: p.brand, opacity: pressed ? 0.85 : 1 }]}>
             <Text style={[styles.primaryText, { color: p.onBrand }]}>{MOVE_LABEL[to]}</Text>
           </Pressable>
         ))}
         {stops.map((to) => (
-          <Pressable key={to} onPress={() => press(to)} accessibilityRole="button" style={[styles.secondary, { borderColor: p.danger }]}>
+          <Pressable key={to} onPress={() => void press(to)} accessibilityRole="button" style={[styles.secondary, { borderColor: p.danger }]}>
             <Text style={{ color: p.danger, fontWeight: "700" }}>{MOVE_LABEL[to]}</Text>
           </Pressable>
         ))}
@@ -185,6 +195,7 @@ function MoveSheet({ to, order, busy, onClose, onSend }: {
   const [riderId, setRiderId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
   const sendingOut = to === "Out for delivery";
   const vendorId = order.shop?.vendor_id;
   const riders = useQuery({
@@ -197,10 +208,10 @@ function MoveSheet({ to, order, busy, onClose, onSend }: {
     if (!to) return;
     if (sendingOut) {
       if (riderId) return onSend({ status: to, rider_id: riderId });
-      if (name.trim().length < 2 || phone.replace(/\D/g, "").length < 9) return Alert.alert("Which rider?", "Choose a rider, or give a new rider's name and phone.");
+      if (name.trim().length < 2 || phone.replace(/\D/g, "").length < 9) return setProblem("Choose a rider, or give a new rider's name and phone.");
       return onSend({ status: to, rider_name: name.trim(), rider_phone: phone.trim() });
     }
-    if (reason.trim().length < 3) return Alert.alert("Why?", "Say why. The buyer is told.");
+    if (reason.trim().length < 3) return setProblem("Say why, in a few words. The buyer is told.");
     onSend({ status: to, reason: reason.trim() });
   };
   const input = [styles.input, { backgroundColor: p.background, borderColor: p.border, color: p.text }];
@@ -226,6 +237,7 @@ function MoveSheet({ to, order, busy, onClose, onSend }: {
           ) : (
             <TextInput value={reason} onChangeText={setReason} placeholder="Why? The buyer is told." placeholderTextColor={p.muted} multiline style={[input, { minHeight: 90 }]} accessibilityLabel="Reason" />
           )}
+          {problem && <Notice tone="danger">{problem}</Notice>}
           <View style={styles.sheetButtons}>
             <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" style={[styles.secondary, { borderColor: p.border, flex: 1 }]}>
               <Text style={{ color: p.text, fontWeight: "600" }}>Not now</Text>

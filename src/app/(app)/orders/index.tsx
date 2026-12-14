@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { statusTone, usePalette } from "@/constants/brand";
@@ -14,6 +14,7 @@ import { useLocalRead } from "@/sync/store";
 import { SyncLine } from "@/sync/SyncLine";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
+import { RowSkeleton } from "@/components/ui/Skeleton";
 
 /** What a home figure opened (its `moved` window, docs/dashboard.md), said in words above the list. */
 const MOVED_WORDS: Record<string, string> = { placed: "Orders placed", handed_over: "Handed over", stopped: "Cancelled or returned" };
@@ -147,7 +148,11 @@ export default function Orders() {
       </View>
 
       {cardWindow && windowQuery.isPending ? (
-        <ActivityIndicator style={styles.centre} color={p.brand} />
+        <View style={styles.list}>
+          <RowSkeleton />
+          <RowSkeleton />
+          <RowSkeleton />
+        </View>
       ) : cardWindow && windowQuery.isError ? (
         <View style={styles.banner}>
           <Notice tone={windowQuery.error instanceof ApiError && windowQuery.error.offline ? "warning" : "danger"}>
@@ -167,7 +172,7 @@ export default function Orders() {
           onEndReachedThreshold={0.4}
           onEndReached={more}
           ListHeaderComponent={total ? <Text style={{ color: p.muted, fontSize: 13 }}>{`Showing ${orders.length} of ${total}`}</Text> : undefined}
-          ListFooterComponent={windowQuery.isFetchingNextPage ? <ActivityIndicator color={p.brand} style={{ marginVertical: 16 }} /> : undefined}
+          ListFooterComponent={windowQuery.isFetchingNextPage ? <RowSkeleton /> : undefined}
           ListEmptyComponent={<Text style={[styles.empty, { color: p.muted }]}>{params.q ? `No orders match "${params.q}".` : view.key === "waiting" ? "Nothing to confirm. New orders show here." : "No orders here."}</Text>}
           renderItem={({ item }) => <OrderRow order={item} />}
         />

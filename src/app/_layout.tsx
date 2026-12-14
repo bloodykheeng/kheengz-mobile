@@ -4,12 +4,15 @@ import { useColorScheme } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SessionProvider, useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
+import { ThemeChoiceProvider } from "@/lib/theme";
+import { DialogProvider } from "@/components/ui/Dialog";
 
 SplashScreen.preventAutoHideAsync();
 
 /**
  * The app's root (Expo Router's authentication pattern, SDK 58): the session, then the screens it allows. Signed out,
- * the screens before signing in (sign in, Sell on Kheengz, the email code, forgot password); signed in, the app. The splash screen stays until the stored token has been read.
+ * the screens before signing in (sign in, Sell on Kheengz, the email code, forgot password); signed in, the app. The
+ * splash screen stays until the stored token has been read. Around it: the light / dark choice and the app's own dialogs.
  */
 export default function Root() {
   const scheme = useColorScheme();
@@ -17,14 +20,18 @@ export default function Root() {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } }));
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
-        <SessionProvider>
-          <SplashController />
-          <RootNavigator />
-        </SessionProvider>
-      </ThemeProvider>
-    </QueryClientProvider>
+    <ThemeChoiceProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
+          <DialogProvider>
+            <SessionProvider>
+              <SplashController />
+              <RootNavigator />
+            </SessionProvider>
+          </DialogProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
+    </ThemeChoiceProvider>
   );
 }
 

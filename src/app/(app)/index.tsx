@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/ctx";
@@ -10,6 +10,8 @@ import { PERIODS, periodRange, rangeLabel, type PeriodKey } from "@/lib/period";
 import type { AttentionKey, Compared, Overview } from "@/lib/types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
+import { FigureSkeleton, Skeleton } from "@/components/ui/Skeleton";
+import { SyncLine } from "@/sync/SyncLine";
 
 /** "Needs you now" in words (the web's Overview.tsx), and where each one is worked in the app. */
 const ATTENTION: Partial<Record<AttentionKey, { icon: IconName; one: string; many: string; open?: () => void }>> = {
@@ -50,6 +52,8 @@ export default function Home() {
   const needs = (data?.attention ?? []).filter((a) => a.count > 0 && ATTENTION[a.key]);
 
   return (
+    <View style={{ flex: 1, backgroundColor: p.background }}>
+    <SyncLine />
     <ScrollView
       style={{ backgroundColor: p.background }}
       contentContainerStyle={styles.body}
@@ -61,7 +65,7 @@ export default function Home() {
 
       <Text style={[styles.section, { color: p.muted }]}>NEEDS YOU NOW</Text>
       {query.isPending ? (
-        <ActivityIndicator color={p.brand} />
+        <Skeleton height={56} radius={14} />
       ) : query.isError && !data ? (
         <Notice tone="danger" action={<Text onPress={() => void query.refetch()} style={{ color: p.brandText, fontWeight: "700" }}>Try again</Text>}>
           {query.error instanceof ApiError ? query.error.message : "The figures could not be loaded."}
@@ -115,6 +119,13 @@ export default function Home() {
         {data ? `, against ${rangeLabel(data.period.previous.from, data.period.previous.to)}` : ""}
       </Text>
 
+      {!data && query.isPending && (
+        <View style={styles.grid}>
+          {FIGURES.map((f) => (
+            <FigureSkeleton key={f.key} />
+          ))}
+        </View>
+      )}
       {data && (
         <View style={styles.grid}>
           {FIGURES.map((f) => (
@@ -147,6 +158,7 @@ export default function Home() {
         </>
       )}
     </ScrollView>
+    </View>
   );
 }
 

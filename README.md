@@ -36,7 +36,11 @@ runs the whole business from the phone, without the web, offline first. The plan
   phone); ten at a time, more as you scroll, pull to refresh.
 - **An order**: the buyer (tap to call), where to deliver (directions in Google Maps), the items and total, and a
   button for each move the API allows next (Send out asks which rider; Cancel or Came back ask why).
-- **More**: who is signed in, Sign out (to sign in as someone else), the app's version and server.
+- **More**: who is signed in; **Notifications** (the bell on Home with the unread count; tapping one marks it read
+  and opens its order); **Looks**: as the phone, light or dark, kept on the phone; Sign out (warning about steps not
+  yet sent); the app's version and server.
+- **The app's own dialogs and skeletons**: every question in the app's colours, light and dark, with a title and an X;
+  screens loading show grey shapes of what is coming.
 
 ## Run it on your phone (Expo Go, no build)
 

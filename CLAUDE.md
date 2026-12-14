@@ -19,6 +19,11 @@ Read first, in this order:
 - The API is `../kheengz-laravel` (`/api/v1`, Sanctum tokens); reuse the web app's API types and rules
   (`../kheengz-nextjs/services/types`), never invent fields.
 - This repository is **public**: no keys, tokens or `.env` in it, ever (`.gitignore` keeps every `.env` out).
+- **Screens follow the app's look, light and dark** (bloodykheeng, 14 Dec 2026: "the popups were not following the
+  theme"): dialogs through `useDialog()` (`src/components/ui/Dialog.tsx`: a header with the title and an X, buttons on
+  the right), never `Alert.alert`; checks inside a form or sheet as a red message there, not a pop-up; a screen or
+  list loading shows skeletons in its own shape (`src/components/ui/Skeleton.tsx`), never a lone spinner (a spinner
+  only inside a button that is working); colours only from `usePalette()`.
 - **Test it yourself on bloodykheeng's Android phone over USB** before saying a screen works (adb screenshots, taps,
   Wi-Fi off for offline): coding notes `reactnative-expo/test-on-a-usb-phone-with-adb.md`.
 - Test on a phone with Expo Go (`npx expo start`, scan the QR code); a development build only once native modules
