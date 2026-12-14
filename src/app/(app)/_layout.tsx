@@ -10,7 +10,8 @@ import { BrandTitle } from "@/components/HeaderTitles";
  * The signed-in app: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Each tab keeps its own
  * stack, so an order opened from Orders keeps Orders lit. The Orders tab carries how many wait to be confirmed (from the
  * phone's own copy, offline too). Nothing opens before the first download on this phone (SyncGate).
- * Products and Money join the bar as they are built.
+ * Leaving More resets it to its menu (it is a menu, not a place of work: bloodykheeng, 14 Dec 2026); Orders keeps the order
+ * you were on, and tapping the tab you are on goes back to its list. Products and Money join the bar as they are built.
  */
 export default function AppLayout() {
   const p = usePalette();
@@ -42,7 +43,7 @@ export default function AppLayout() {
           tabBarAccessibilityLabel: waiting > 0 ? `Orders, ${waiting} to confirm` : "Orders",
         }}
       />
-      <Tabs.Screen name="more" options={{ title: "More", headerShown: false, tabBarIcon: ({ color }) => <Icon name="more" size={24} color={color} /> }} />
+      <Tabs.Screen name="more" options={{ title: "More", headerShown: false, popToTopOnBlur: true, tabBarIcon: ({ color }) => <Icon name="more" size={24} color={color} /> }} />
     </Tabs>
     </SyncGate>
   );
