@@ -47,19 +47,24 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setLoading] = useState(true);
 
-  const forget = useCallback(async () => {
+  /**
+   * Signed out. `chosen`: the person tapped Sign out (after being told about work not sent), so the shop's data leaves
+   * the phone with them. Otherwise Kheengz stopped taking the token (a 401: the device removed, the password changed):
+   * the phone's copy stays, with work not yet sent, and the same person signing in again carries on; anyone else
+   * starts from an empty copy (`claimFor`). Wiping here lost an offline photo on 14 Dec 2026.
+   */
+  const forget = useCallback(async (chosen: boolean) => {
     setToken(null);
     setUser(null);
     setApiSession(null, () => undefined);
-    // The shop's data leaves the phone with the person (the next person starts from an empty copy).
-    wipe();
+    if (chosen) wipe();
     await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(USER_KEY)]);
   }, []);
 
   const keep = useCallback(
     async (newToken: string, person: User) => {
       await Promise.all([SecureStore.setItemAsync(TOKEN_KEY, newToken), SecureStore.setItemAsync(USER_KEY, JSON.stringify(person))]);
-      setApiSession(newToken, () => void forget());
+      setApiSession(newToken, () => void forget(false));
       setToken(newToken);
       setUser(person);
     },
@@ -71,7 +76,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     (async () => {
       const [stored, storedUser] = await Promise.all([SecureStore.getItemAsync(TOKEN_KEY), SecureStore.getItemAsync(USER_KEY)]);
       if (stored && !cancelled) {
-        setApiSession(stored, () => void forget());
+        setApiSession(stored, () => void forget(false));
         setToken(stored);
         const kept = storedUser ? (JSON.parse(storedUser) as Partial<User>) : null;
         if (kept?.id && kept.name) setUser(kept as User);
@@ -111,7 +116,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
     } catch {
       // Already gone on the API, or offline: forgetting it here is what matters.
     }
-    await forget();
+    await forget(true);
   }, [forget]);
 
   const value = useMemo(() => ({ token, user, isLoading, signIn, finishSignIn: keep, signOut }), [token, user, isLoading, signIn, keep, signOut]);

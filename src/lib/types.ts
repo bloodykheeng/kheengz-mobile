@@ -29,6 +29,12 @@ export interface SaleVariant {
   track_stock: boolean;
   /** Free when the phone last heard: a hint, Kheengz checks when the sale arrives. */
   free: string | null;
+  /** On the shelves in every place (null when stock is not counted). */
+  on_hand: string | null;
+  /** At or below this many free it is running low (null: no mark set). */
+  low_stock_at: string | null;
+  /** Each place's figures: on hand, and held for orders. */
+  levels: { location_id: string; on_hand: string; reserved: string }[];
 }
 
 export interface SaleProduct {
@@ -38,6 +44,9 @@ export interface SaleProduct {
   name: string;
   status: string;
   photo_url: string | null;
+  photos: { id: string; url: string; thumb_url: string }[];
+  /** The shop's places that hold stock. */
+  locations: { id: string; name: string; is_default: boolean }[];
   variants: SaleVariant[];
   updated_at: string;
 }

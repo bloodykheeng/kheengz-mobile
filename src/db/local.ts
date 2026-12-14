@@ -1,5 +1,6 @@
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
 import type { SaleProduct, ShopOrder, ShopOrderStatus } from "@/lib/types";
+import { productState } from "@/lib/stock";
 
 /**
  * The phone's own copy of the shop's data (D45, plan-mobile-app.md §3): the orders as Kheengz last sent them, the
@@ -10,8 +11,8 @@ import type { SaleProduct, ShopOrder, ShopOrderStatus } from "@/lib/types";
 
 let opened: SQLiteDatabase | null = null;
 
-/** 2: the shops' products, to record a sale offline (D49). */
-const SCHEMA_VERSION = 2;
+/** 2: the shops' products, to record a sale offline (D49). 3: each product's stock state, for the Products tab. */
+const SCHEMA_VERSION = 3;
 
 export function db(): SQLiteDatabase {
   if (opened) return opened;
@@ -59,8 +60,13 @@ export function db(): SQLiteDatabase {
         data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS products_shop_name ON products (shop_id, name);
-      PRAGMA user_version = ${SCHEMA_VERSION};
     `);
+    if (version < 3) {
+      opened.execSync("ALTER TABLE products ADD COLUMN stock_state TEXT; CREATE INDEX IF NOT EXISTS products_shop_state ON products (shop_id, stock_state, name);");
+      // Products saved before the column get their state on the next sync.
+      opened.execSync("DELETE FROM sync_state WHERE kind = 'products'; DELETE FROM products;");
+    }
+    opened.execSync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
   }
   return opened;
 }
@@ -174,9 +180,9 @@ export function saveProducts(rows: SaleProduct[]): void {
   database.withTransactionSync(() => {
     for (const p of rows) {
       database.runSync(
-        `INSERT INTO products (id, shop_id, name, updated_at, data) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, name = excluded.name, updated_at = excluded.updated_at, data = excluded.data`,
-        p.id, p.shop_id, p.name, p.updated_at, JSON.stringify(p),
+        `INSERT INTO products (id, shop_id, name, updated_at, stock_state, data) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, name = excluded.name, updated_at = excluded.updated_at, stock_state = excluded.stock_state, data = excluded.data`,
+        p.id, p.shop_id, p.name, p.updated_at, productState(p), JSON.stringify(p),
       );
     }
   });
@@ -217,6 +223,37 @@ export function takeFree(productId: string, variantId: string, milli: number): v
   db().runSync("UPDATE products SET data = ? WHERE id = ?", JSON.stringify(product), productId);
 }
 
+export function getProduct(id: string): SaleProduct | null {
+  const row = db().getFirstSync<{ data: string }>("SELECT data FROM products WHERE id = ?", id);
+  return row ? (JSON.parse(row.data) as SaleProduct) : null;
+}
+
+/** The Products tab: every shop's products, searched, by stock state, 20 at a time with how many in all. */
+export function listProducts({ state, search, limit }: { state: "all" | "low" | "out"; search: string; limit: number }): { rows: SaleProduct[]; total: number } {
+  const where: string[] = ["1 = 1"];
+  const params: (string | number)[] = [];
+  if (state !== "all") {
+    where.push("stock_state = ?");
+    params.push(state);
+  }
+  if (search.trim()) {
+    where.push("name LIKE ? ESCAPE '\\'");
+    params.push(like(search.trim()));
+  }
+  const clause = where.join(" AND ");
+  const total = db().getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM products WHERE ${clause}`, ...params)?.n ?? 0;
+  const rows = db()
+    .getAllSync<{ data: string }>(`SELECT data FROM products WHERE ${clause} ORDER BY name, id LIMIT ?`, ...params, limit)
+    .map((r) => JSON.parse(r.data) as SaleProduct);
+  return { rows, total };
+}
+
+export function productStateCounts(): Record<"all" | "low" | "out", number> {
+  const rows = db().getAllSync<{ state: string | null; n: number }>("SELECT stock_state AS state, COUNT(*) AS n FROM products GROUP BY stock_state");
+  const n = (s: string) => rows.find((r) => r.state === s)?.n ?? 0;
+  return { all: rows.reduce((sum, r) => sum + r.n, 0), low: n("low"), out: n("out") };
+}
+
 /** The shops this phone can record sales for (from their products). */
 export function saleShops(): { id: string; name: string }[] {
   return db().getAllSync<{ id: string; name: string }>("SELECT DISTINCT shop_id AS id, json_extract(data, '$.shop_name') AS name FROM products ORDER BY name");
@@ -226,7 +263,7 @@ export type OutboxState = "waiting" | "refused";
 
 export interface OutboxRow {
   id: string;
-  kind: "order_move" | "recorded_order";
+  kind: "order_move" | "recorded_order" | "stock_change" | "photo_upload";
   record_id: string;
   label: string;
   body: string;

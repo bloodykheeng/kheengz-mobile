@@ -42,6 +42,15 @@ export default function TabsLayout() {
           tabBarAccessibilityLabel: waiting > 0 ? `Orders, ${waiting} to confirm` : "Orders",
         }}
       />
+      <Tabs.Screen
+        name="products"
+        options={{
+          title: "Products",
+          headerTitle: () => <ShopsTitle />,
+          headerTitleAlign: "left",
+          tabBarIcon: ({ color }) => <Icon name="products" size={24} color={color} />,
+        }}
+      />
       <Tabs.Screen name="more" options={{ title: "More", headerShown: false, tabBarIcon: ({ color }) => <Icon name="more" size={24} color={color} /> }} />
     </Tabs>
   );

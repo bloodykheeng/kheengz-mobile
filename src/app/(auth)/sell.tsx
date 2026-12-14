@@ -149,7 +149,7 @@ export default function Sell() {
         summary={
           <>
             <Text style={{ color: p.muted, fontSize: 14 }}>Already selling?</Text>
-            <Button compact variant="ghost" label="Sign in" onPress={() => router.back()} />
+            <Button compact variant="ghost" label="Sign in" onPress={() => (router.canGoBack() ? router.back() : router.replace("/sign-in"))} />
           </>
         }
         onBack={step > 0 ? () => go(step - 1) : undefined}

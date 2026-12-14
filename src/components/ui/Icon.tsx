@@ -34,6 +34,10 @@ const ICONS = {
   server: { ios: "server.rack", android: "dns" },
   bell: { ios: "bell", android: "notifications" },
   crown: { ios: "crown.fill", android: "crown" },
+  products: { ios: "cube.box", android: "inventory_2" },
+  camera: { ios: "camera", android: "photo_camera" },
+  gallery: { ios: "photo.on.rectangle", android: "photo_library" },
+  photo: { ios: "photo", android: "image" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

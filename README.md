@@ -47,6 +47,14 @@ runs the whole business from the phone, without the web, offline first. The plan
   Saved at once as an order titled "Number when sent", steps can be taken on it offline, and when it reaches Kheengz
   the screen follows it to its real number (`KZ...`). Refused (stock short): "Send again" after counting, or "Remove
   this sale".
+- **Products** (tab): All, Running low, None free, with counts; search; a photo, the price and how much is free on each
+  row; "Showing 20 of 312", more as you scroll.
+- **A product**, with or without a network: its photos, and **Add photo** (take one or choose from the gallery,
+  squared, made smaller, "Waiting to send" until it reaches Kheengz, then sent by itself); each kind's stock (Free, On
+  the shelf, Held for orders, per place when the shop has several, "Running low" at the shop's mark) with **Add stock**
+  (a delivery, or a buyer bringing it back), **Count**, **Damaged** and **Move** (between places). A change shows at once
+  and reaches Kheengz once, at the time it was made on the phone; one Kheengz refuses puts the figures back, with the
+  reason and "Send again".
 - **More**: who is signed in; **Notifications** (the bell on Home with the unread count; tapping one marks it read
   and opens its order); **Looks**: as the phone, light or dark, kept on the phone; Sign out (warning about steps not
   yet sent); the app's version and server.
@@ -96,12 +104,14 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | `src/app/_layout.tsx` | The root: the session, the splash screen until the stored session is read, `Stack.Protected` (signed out: the `(auth)` screens; signed in: `(app)`) |
 | `src/app/(auth)/` | Sign in, Sell on Kheengz, confirm the email, forgot password |
 | `src/app/(app)/_layout.tsx` | The signed-in stack: the tabs, and inner pages (an order, notifications) over them, full screen, with Back |
-| `src/app/(app)/(tabs)/` | The bottom bar and its screens: Home, Orders (with the count to confirm), More |
+| `src/app/(app)/(tabs)/` | The bottom bar and its screens: Home, Orders (with the count to confirm), Products, More |
 | `src/app/(app)/index.tsx` | Home |
 | `src/app/(app)/orders/` | The orders list and one order with its moves (its own stack) |
+| `src/app/(app)/(tabs)/products.tsx`, `src/app/(app)/products/[id].tsx` | The products list; one product with its photos and stock |
+| `src/lib/stock.ts` | Add stock, Count, Damaged, Move: their words, and the change applied to the phone's copy at once |
 | `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
 | `src/components/ui/` | The form pieces every screen uses: TextField (label, red border and message, Show / Hide), Button, Notice, ChoiceCards and Checkbox, AuthScaffold, Icon (SF Symbols / Material Symbols) |
-| `src/db/local.ts` | The phone's database: orders as Kheengz sent them, the outbox of steps not yet accepted, where each download stopped; wiped on sign-out or when another person signs in |
+| `src/db/local.ts` | The phone's database: orders and products as Kheengz sent them, the outbox of work not yet accepted (moves, sales, stock changes, photos), where each download stopped; wiped when the person signs out or another person signs in, kept when Kheengz stops taking the token (the same person carries on) |
 | `src/sync/` | The sync engine (outbox first, then a probe and pages by cursor, ids still in reach), its store and `useLocalRead`, the first-download gate, the sync line |
 | `src/lib/ulid.ts` | Ids made on the phone (ULIDs from the phone's secure random source) |
 | `src/ctx.tsx` | The session: token and person in secure storage, sign in (`app: "shops"`), finish a sign-in from a code, sign out |
@@ -113,6 +123,6 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 
 ## Next
 
-The rest of the plan's step 2 and on (`../docs/plan-mobile-app.md` §4): orders a shop takes itself and counter sales
-recorded offline, then products and stock, riders and places, money, the business and shops. Before a store build:
+The plan's step 3 goes on with adding and editing a product (`../docs/plan-mobile-app.md` §4); then riders and places,
+money, the business and shops. Before a store build:
 SQLCipher for the phone's database (a development build).

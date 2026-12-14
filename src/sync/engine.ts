@@ -1,5 +1,8 @@
 import NetInfo from "@react-native-community/netinfo";
-import { api, ApiError } from "@/lib/api";
+import { Directory, File, Paths } from "expo-file-system";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { api, ApiError, upload } from "@/lib/api";
+import { applyChange, type StockChange } from "@/lib/stock";
 import { ulid } from "@/lib/ulid";
 import { nextSteps } from "@/lib/orders";
 import type { OrderChannel, RecordedPayment, SaleProduct, ShopOrder, ShopOrderItem, ShopOrderStatus } from "@/lib/types";
@@ -7,6 +10,7 @@ import {
   cursorOf,
   deleteOrder,
   getOrder,
+  getProduct,
   keepOnlyOrders,
   keepOnlyProducts,
   metaGet,
@@ -135,16 +139,28 @@ async function pushOutbox(): Promise<void> {
     if (row.kind === "order_move" && row.record_id.startsWith("local-")) continue;
     try {
       if (row.kind === "recorded_order") await sendRecorded(row);
+      else if (row.kind === "stock_change") await sendStock(row);
+      else if (row.kind === "photo_upload") await sendPhoto(row);
       else await sendMove(row);
     } catch (e) {
-      if (!(e instanceof ApiError) || e.offline || e.status >= 500 || e.status === 429) {
+      // A failure on the phone itself (a file it cannot read): kept with its reason, not taken for "no network",
+      // which would stop every later pass at this row and show the app offline while it is not.
+      if (!(e instanceof ApiError)) {
+        outboxRefuse(row.id, `The phone could not send this: ${e instanceof Error ? e.message : String(e)}`);
+        refreshCounts();
+        bumpVersion();
+        continue;
+      }
+      if (e.offline || e.status >= 500 || e.status === 429) {
         outboxTried(row.id);
-        throw e instanceof ApiError ? e : new ApiError("No connection to Kheengz.", 0);
+        throw e;
       }
       // Kheengz said no: keep why. A move puts the order back as Kheengz has it; a sale stays on the phone to be
       // sent again (after the stock is counted) or removed.
       outboxRefuse(row.id, e.message);
       if (row.kind === "order_move" && !row.record_id.startsWith("local-")) await refetchOrders([row.record_id]);
+      // A refused stock change: the product goes back to Kheengz's figures.
+      if (row.kind === "stock_change") await refetchProducts([row.record_id]);
     }
     refreshCounts();
     bumpVersion();
@@ -168,6 +184,32 @@ async function sendRecorded(row: OutboxRow): Promise<void> {
   saveOrders([result.data]);
   outboxRemap(row.record_id, result.data.id);
   outboxDone(row.id);
+}
+
+async function sendStock(row: OutboxRow): Promise<void> {
+  await api("POST", `products/${row.record_id}/stock`, { body: JSON.parse(row.body) });
+  outboxDone(row.id);
+  await refetchProducts([row.record_id]);
+}
+
+async function sendPhoto(row: OutboxRow): Promise<void> {
+  const { file } = JSON.parse(row.body) as { file: string };
+  const kept = new File(file);
+  if (!kept.exists) {
+    outboxRefuse(row.id, "The photo is no longer on this phone. Take it again.");
+    return;
+  }
+  await upload("products/" + row.record_id + "/photos", kept, "photos[]", { id: row.id });
+  outboxDone(row.id);
+  kept.delete();
+  await refetchProducts([row.record_id]);
+}
+
+async function refetchProducts(ids: string[]): Promise<void> {
+  const query: Record<string, string> = {};
+  ids.forEach((id, i) => (query[`ids[${i}]`] = id));
+  const page = await api<PageOf<SaleProduct>>("GET", "sync/products", { query });
+  saveProducts(page.data);
 }
 
 async function refetchOrders(ids: string[]): Promise<void> {
@@ -305,6 +347,54 @@ export function recordSale(sale: RecordedSale): string {
   bumpVersion();
   void syncNow().catch(() => undefined);
   return localId;
+}
+
+/**
+ * Add, count, damage or move stock from the phone, online or not (plan step 3): kept as a change with its own id and
+ * the time it was done, the product's figures moved at once, then sent by the next pass.
+ */
+export function recordStock(product: SaleProduct, change: StockChange & { note: string }, label: string): void {
+  const id = ulid();
+  const at = new Date().toISOString();
+  outboxAdd({
+    id,
+    kind: "stock_change",
+    record_id: product.id,
+    label,
+    created_at: at,
+    body: JSON.stringify({
+      id,
+      recorded_at: at,
+      variant_id: change.variantId,
+      location_id: change.locationId,
+      reason: change.reason,
+      quantity: change.quantity,
+      ...(change.toLocationId ? { to_location_id: change.toLocationId } : {}),
+      ...(change.note.trim() ? { note: change.note.trim() } : {}),
+    }),
+  });
+  saveProducts([applyChange(getProduct(product.id) ?? product, change)]);
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
+}
+
+/**
+ * A photo for a product, from the camera or the gallery: made smaller (1600 px wide at most, as Kheengz keeps it, so
+ * no data is wasted), kept in the app's own files until it is sent, then sent by the next pass.
+ */
+export async function queuePhoto(product: SaleProduct, pickedUri: string): Promise<void> {
+  const id = ulid();
+  const resized = await ImageManipulator.manipulate(pickedUri).resize({ width: 1600 }).renderAsync();
+  const saved = await resized.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
+  const folder = new Directory(Paths.document, "kheengz-photos");
+  if (!folder.exists) folder.create();
+  const kept = new File(folder, `${id}.jpg`);
+  new File(saved.uri).copy(kept);
+  outboxAdd({ id, kind: "photo_upload", record_id: product.id, label: "Photo", created_at: new Date().toISOString(), body: JSON.stringify({ file: kept.uri }) });
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
 }
 
 /** A refused sale sent again (after counting the stock), or removed from the phone. */
