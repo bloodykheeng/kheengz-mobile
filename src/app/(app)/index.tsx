@@ -1,136 +1,199 @@
 import { useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { Link, Stack } from "expo-router";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/ctx";
-import { statusTone, usePalette } from "@/constants/brand";
+import { usePalette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
-import { timeAgo, ugx } from "@/lib/format";
-import type { Page, ShopOrder } from "@/lib/types";
+import { dateTime, ugx } from "@/lib/format";
+import { PERIODS, periodRange, rangeLabel, type PeriodKey } from "@/lib/period";
+import type { AttentionKey, Compared, Overview } from "@/lib/types";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Notice } from "@/components/ui/Notice";
 
-/** The lists a shop works from: everything by default, Waiting and Open a tap away (the web's Orders list). */
-const VIEWS = [
-  { key: "all", label: "All" },
-  { key: "waiting", label: "Waiting" },
-  { key: "open", label: "Open" },
-] as const;
-type View_ = (typeof VIEWS)[number]["key"];
+/** "Needs you now" in words (the web's Overview.tsx), and where each one is worked in the app. */
+const ATTENTION: Partial<Record<AttentionKey, { icon: IconName; one: string; many: string; open?: () => void }>> = {
+  waiting: { icon: "clock", one: "order waiting to be confirmed", many: "orders waiting to be confirmed", open: () => router.push({ pathname: "/orders", params: { view: "waiting" } }) },
+  my_debt: { icon: "wallet", one: "of your shops owes Kheengz", many: "of your shops owe Kheengz" },
+  failed_payouts: { icon: "alert", one: "payout failed", many: "payouts failed" },
+  refunds: { icon: "wallet", one: "refund to send", many: "refunds to send" },
+};
+
+/** The figures shown, each opening the orders it counted (the orders list's `moved` window). */
+const FIGURES: { key: keyof Overview["figures"]; label: string; money?: boolean; moved?: string; goodWhenDown?: boolean }[] = [
+  { key: "orders", label: "Orders placed", moved: "placed" },
+  { key: "ordered_value", label: "Value ordered", money: true, moved: "placed" },
+  { key: "handed_over", label: "Handed over", moved: "handed_over" },
+  { key: "average_order", label: "Average order", money: true },
+  { key: "stopped", label: "Cancelled or returned", moved: "stopped", goodWhenDown: true },
+  { key: "commission", label: "Commission", money: true, goodWhenDown: true },
+];
 
 /**
- * A shop's orders (`GET v1/shop-orders`): the API answers with the shops this person runs, or every shop for
- * Kheengz. Paged five at a time and loaded on as the list scrolls; pull to refresh. Waiting is oldest first, since
- * each must be confirmed within 24 hours or it is cancelled.
+ * Home (`GET v1/dashboard/overview`, D44): what needs the shop now, then the figures for a period of the business's
+ * days (Today, Week, Month, Year so far) against the same days just before, each opening the very orders it counted,
+ * and the products that sold most. Offline it keeps the last figures and says when they are from.
  */
-export default function Orders() {
+export default function Home() {
   const p = usePalette();
-  const { user, signOut } = useSession();
-  const [view, setView] = useState<View_>("all");
+  const { user } = useSession();
+  const [period, setPeriod] = useState<PeriodKey>("today");
+  const range = periodRange(period);
 
-  const query = useInfiniteQuery({
-    queryKey: ["shop-orders", view],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => api<Page<ShopOrder>>("GET", "shop-orders", {
-      query: {
-        page: pageParam,
-        per_page: 10,
-        "filter[status]": view === "waiting" ? "Placed" : undefined,
-        "filter[open]": view === "open" ? 1 : undefined,
-        sort: view === "waiting" ? "created_at" : undefined,
-      },
-    }),
-    getNextPageParam: (last) => (last.meta.current_page < last.meta.last_page ? last.meta.current_page + 1 : undefined),
-    refetchInterval: 60_000,
+  const query = useQuery({
+    queryKey: ["overview", range.from, range.to],
+    queryFn: () => api<{ data: Overview }>("GET", "dashboard/overview", { query: range }).then((r) => r.data),
+    refetchInterval: 120_000,
   });
-  const orders = query.data?.pages.flatMap((page) => page.data) ?? [];
-  const waiting = query.data?.pages[0]?.waiting ?? 0;
+  const data = query.data;
+  const offline = query.isError && query.error instanceof ApiError && query.error.offline;
+  const needs = (data?.attention ?? []).filter((a) => a.count > 0 && ATTENTION[a.key]);
 
   return (
-    <View style={[styles.screen, { backgroundColor: p.background }]}>
-      <Stack.Screen options={{
-        title: "Orders",
-        headerRight: () => (
-          <Pressable onPress={() => void signOut()} accessibilityRole="button" accessibilityLabel="Sign out" hitSlop={12}>
-            <Text style={{ color: p.brandText, fontWeight: "600" }}>Sign out</Text>
-          </Pressable>
-        ),
-      }} />
+    <ScrollView
+      style={{ backgroundColor: p.background }}
+      contentContainerStyle={styles.body}
+      refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={p.brand} colors={[p.brand]} />}
+    >
+      <Text style={[styles.hello, { color: p.text }]}>{greeting()}{user ? `, ${user.name.split(" ")[0]}` : ""}</Text>
 
-      <View style={[styles.tabs, { backgroundColor: p.card, borderColor: p.border }]} accessibilityRole="tablist">
-        {VIEWS.map((v) => {
-          const on = v.key === view;
+      {offline && data && <Notice tone="warning">{`Offline. These figures are from ${dateTime(new Date(query.dataUpdatedAt).toISOString())}.`}</Notice>}
+
+      <Text style={[styles.section, { color: p.muted }]}>NEEDS YOU NOW</Text>
+      {query.isPending ? (
+        <ActivityIndicator color={p.brand} />
+      ) : query.isError && !data ? (
+        <Notice tone="danger" action={<Text onPress={() => void query.refetch()} style={{ color: p.brandText, fontWeight: "700" }}>Try again</Text>}>
+          {query.error instanceof ApiError ? query.error.message : "The figures could not be loaded."}
+        </Notice>
+      ) : needs.length === 0 ? (
+        <View style={[styles.card, { backgroundColor: p.card, borderColor: p.border }]}>
+          <View style={styles.row}>
+            <Icon name="check" size={20} color={p.brandText} />
+            <Text style={{ color: p.text, flex: 1 }}>Nothing waiting on you. New orders show here.</Text>
+          </View>
+        </View>
+      ) : (
+        needs.map((a) => {
+          const words = ATTENTION[a.key]!;
           return (
-            <Pressable key={v.key} onPress={() => setView(v.key)} accessibilityRole="tab" accessibilityState={{ selected: on }}
-              style={[styles.tab, on && { backgroundColor: p.brand }]}>
-              <Text style={[styles.tabText, { color: on ? p.onBrand : p.text }]}>
-                {v.key === "waiting" && waiting > 0 ? `${v.label} (${waiting})` : v.label}
-              </Text>
+            <Pressable
+              key={a.key}
+              onPress={words.open}
+              disabled={!words.open}
+              accessibilityRole={words.open ? "button" : undefined}
+              style={({ pressed }) => [styles.card, { backgroundColor: p.card, borderColor: a.key === "waiting" ? p.gold : p.border, opacity: pressed ? 0.85 : 1 }]}
+            >
+              <View style={styles.row}>
+                <Icon name={words.icon} size={22} color={a.key === "waiting" ? p.gold : p.brandText} />
+                <Text style={{ color: p.text, flex: 1, fontSize: 15 }}>
+                  <Text style={{ fontWeight: "800" }}>{a.count}</Text> {a.count === 1 ? words.one : words.many}
+                  {a.amount ? ` · ${ugx(a.amount)}` : ""}
+                </Text>
+                {words.open && <Icon name="chevronRight" size={20} color={p.muted} />}
+              </View>
+            </Pressable>
+          );
+        })
+      )}
+
+      <View style={styles.periodHead}>
+        <Text style={[styles.section, { color: p.muted }]}>HOW THE SHOP IS DOING</Text>
+      </View>
+      <View style={[styles.periods, { backgroundColor: p.card, borderColor: p.border }]} accessibilityRole="tablist">
+        {PERIODS.map((o) => {
+          const on = o.value === period;
+          return (
+            <Pressable key={o.value} onPress={() => setPeriod(o.value)} accessibilityRole="tab" accessibilityState={{ selected: on }} style={[styles.period, on && { backgroundColor: p.brand }]}>
+              <Text style={{ color: on ? p.onBrand : p.text, fontWeight: "700" }}>{o.label}</Text>
             </Pressable>
           );
         })}
       </View>
+      <Text style={{ color: p.muted, fontSize: 13 }}>
+        {rangeLabel(range.from, range.to)}
+        {data ? `, against ${rangeLabel(data.period.previous.from, data.period.previous.to)}` : ""}
+      </Text>
 
-      {query.isPending ? (
-        <ActivityIndicator style={styles.centre} color={p.brand} />
-      ) : query.isError ? (
-        <View style={styles.centre}>
-          <Text style={[styles.empty, { color: p.danger }]}>{query.error instanceof ApiError ? query.error.message : "The orders could not be loaded."}</Text>
-          <Pressable onPress={() => void query.refetch()} accessibilityRole="button" style={[styles.retry, { borderColor: p.border }]}>
-            <Text style={{ color: p.brandText, fontWeight: "700" }}>Try again</Text>
-          </Pressable>
+      {data && (
+        <View style={styles.grid}>
+          {FIGURES.map((f) => (
+            <FigureCard
+              key={f.key}
+              label={f.label}
+              figure={data.figures[f.key]}
+              money={f.money}
+              goodWhenDown={f.goodWhenDown}
+              onPress={f.moved ? () => router.push({ pathname: "/orders", params: { moved: f.moved, from: range.from, to: range.to } }) : undefined}
+            />
+          ))}
         </View>
-      ) : (
-        <FlatList
-          data={orders}
-          keyExtractor={(o) => o.id}
-          contentContainerStyle={styles.list}
-          refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void query.refetch()} tintColor={p.brand} />}
-          onEndReachedThreshold={0.4}
-          onEndReached={() => { if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage(); }}
-          ListFooterComponent={query.isFetchingNextPage ? <ActivityIndicator color={p.brand} style={{ marginVertical: 16 }} /> : undefined}
-          ListEmptyComponent={
-            <Text style={[styles.empty, { color: p.muted }]}>
-              {view === "waiting" ? "Nothing waiting. New orders show here." : `No orders yet${user ? `, ${user.name.split(" ")[0]}` : ""}.`}
-            </Text>
-          }
-          renderItem={({ item }) => <OrderRow order={item} />}
-        />
       )}
-    </View>
+
+      {data && data.top_products.length > 0 && (
+        <>
+          <Text style={[styles.section, { color: p.muted }]}>SOLD MOST</Text>
+          <View style={[styles.card, { backgroundColor: p.card, borderColor: p.border, gap: 10 }]}>
+            {data.top_products.map((item, i) => (
+              <View key={item.id} style={styles.row}>
+                <Text style={{ color: p.muted, width: 18, fontWeight: "700" }}>{i + 1}</Text>
+                <Text style={{ color: p.text, flex: 1 }} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(item.value)}</Text>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+    </ScrollView>
   );
 }
 
-function OrderRow({ order }: { order: ShopOrder }) {
+function FigureCard({ label, figure, money, goodWhenDown, onPress }: { label: string; figure: Compared; money?: boolean; goodWhenDown?: boolean; onPress?: () => void }) {
   const p = usePalette();
-  const tone = statusTone(order.status, p);
+  const change = figure.previous === 0 ? null : Math.round(((figure.value - figure.previous) / figure.previous) * 100);
+  const up = figure.value > figure.previous;
+  const good = figure.value === figure.previous ? null : up !== !!goodWhenDown;
+  const show = (n: number) => (money ? ugx(n) : n.toLocaleString("en-UG"));
   return (
-    <Link href={{ pathname: "/orders/[id]", params: { id: order.id } }} asChild>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Order ${order.reference}, ${order.status}, ${ugx(order.total)}`}
-        style={({ pressed }) => [styles.row, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.8 : 1 }]}>
-        <View style={styles.rowTop}>
-          <Text style={[styles.reference, { color: p.text }]}>{order.reference}</Text>
-          <Text style={[styles.tag, { backgroundColor: tone.bg, color: tone.fg }]}>{order.status}</Text>
-        </View>
-        <Text style={{ color: p.text, fontSize: 15 }}>{order.buyer.name}{order.shop ? ` · ${order.shop.name}` : ""}</Text>
-        <View style={styles.rowTop}>
-          <Text style={{ color: p.muted, fontSize: 13 }}>{order.fulfilment === "Delivery" ? order.delivery?.area ?? "Delivery" : "Collects"} · {timeAgo(order.created_at)}</Text>
-          <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(order.total)}</Text>
-        </View>
-      </Pressable>
-    </Link>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={`${label}: ${show(figure.value)}, before: ${show(figure.previous)}`}
+      style={({ pressed }) => [styles.figure, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}
+    >
+      <Text style={{ color: p.muted, fontSize: 13 }}>{label}</Text>
+      <Text style={[styles.value, { color: p.text }]} numberOfLines={1} adjustsFontSizeToFit>
+        {show(figure.value)}
+      </Text>
+      <View style={styles.row}>
+        {good !== null && <Icon name={up ? "up" : "down"} size={16} color={good ? p.brandText : p.danger} />}
+        <Text style={{ color: good === null ? p.muted : good ? p.brandText : p.danger, fontSize: 12, flex: 1 }} numberOfLines={1}>
+          {change === null ? (figure.value === 0 ? "None before either" : "None before") : `${change > 0 ? "+" : ""}${change}% · was ${show(figure.previous)}`}
+        </Text>
+        {onPress && <Icon name="chevronRight" size={16} color={p.muted} />}
+      </View>
+    </Pressable>
   );
+}
+
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  tabs: { flexDirection: "row", margin: 12, padding: 4, borderRadius: 12, borderWidth: 1, gap: 4 },
-  tab: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: "center", justifyContent: "center" },
-  tabText: { fontWeight: "600", fontSize: 14 },
-  list: { paddingHorizontal: 12, paddingBottom: 24, gap: 10 },
-  row: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
-  rowTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  reference: { fontWeight: "800", fontSize: 15, fontVariant: ["tabular-nums"] },
-  tag: { overflow: "hidden", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, fontSize: 12, fontWeight: "700" },
-  centre: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
-  empty: { textAlign: "center", fontSize: 15, marginTop: 32 },
-  retry: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  body: { padding: 16, gap: 10, paddingBottom: 32 },
+  hello: { fontSize: 24, fontWeight: "800", marginBottom: 4 },
+  section: { fontSize: 12, fontWeight: "800", letterSpacing: 1.2, marginTop: 10 },
+  card: { borderWidth: 1, borderRadius: 14, padding: 14 },
+  row: { flexDirection: "row", alignItems: "center", gap: 10 },
+  periodHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  periods: { flexDirection: "row", padding: 4, borderRadius: 12, borderWidth: 1, gap: 4 },
+  period: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: "center", justifyContent: "center" },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  figure: { width: "48%", flexGrow: 1, borderWidth: 1, borderRadius: 14, padding: 12, gap: 4 },
+  value: { fontSize: 22, fontWeight: "800", fontVariant: ["tabular-nums"] },
 });

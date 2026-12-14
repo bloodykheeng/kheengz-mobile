@@ -1,0 +1,41 @@
+import { SymbolView } from "expo-symbols";
+import type { ColorValue, StyleProp, ViewStyle } from "react-native";
+
+/**
+ * The app's icons: SF Symbols on iPhone, Material Symbols on Android (expo-symbols, bundled in Expo Go). One name
+ * per meaning here, so a screen asks for "orders", never a platform's own name.
+ */
+const ICONS = {
+  home: { ios: "house", android: "home" },
+  orders: { ios: "shippingbox", android: "package_2" },
+  more: { ios: "line.3.horizontal", android: "menu" },
+  eye: { ios: "eye", android: "visibility" },
+  eyeOff: { ios: "eye.slash", android: "visibility_off" },
+  mail: { ios: "envelope", android: "mail" },
+  lock: { ios: "lock", android: "lock" },
+  person: { ios: "person", android: "person" },
+  phone: { ios: "phone", android: "call" },
+  store: { ios: "storefront", android: "storefront" },
+  id: { ios: "person.text.rectangle", android: "badge" },
+  location: { ios: "mappin.and.ellipse", android: "location_on" },
+  chevronRight: { ios: "chevron.right", android: "chevron_right" },
+  back: { ios: "chevron.left", android: "arrow_back" },
+  alert: { ios: "exclamationmark.circle", android: "error" },
+  info: { ios: "info.circle", android: "info" },
+  check: { ios: "checkmark.circle", android: "check_circle" },
+  clock: { ios: "clock", android: "schedule" },
+  wallet: { ios: "wallet.pass", android: "account_balance_wallet" },
+  offline: { ios: "wifi.slash", android: "wifi_off" },
+  logout: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
+  search: { ios: "magnifyingglass", android: "search" },
+  close: { ios: "xmark.circle.fill", android: "cancel" },
+  up: { ios: "arrow.up.right", android: "trending_up" },
+  down: { ios: "arrow.down.right", android: "trending_down" },
+  server: { ios: "server.rack", android: "dns" },
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 20, color, style }: { name: IconName; size?: number; color: ColorValue; style?: StyleProp<ViewStyle> }) {
+  return <SymbolView name={ICONS[name]} size={size} tintColor={color} style={[{ width: size, height: size }, style]} />;
+}

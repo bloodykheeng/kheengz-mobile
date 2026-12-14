@@ -1,58 +1,88 @@
 # Kheengz mobile
 
-The Kheengz app for shops: React Native with Expo (SDK 58, TypeScript, Expo Router), workspace decision D9. It talks
-to the Kheengz API (`../kheengz-laravel`) with the same account as the dashboard.
+The Kheengz app for shops: React Native with Expo (SDK 58, TypeScript, Expo Router), workspace decisions D9 and D45.
+It talks to the Kheengz API (`../kheengz-laravel`) with the same account as the website. The goal (D45): a vendor
+runs the whole business from the phone, without the web, offline first. The plan and the order of work:
+`../docs/plan-mobile-app.md`.
 
 ## What it does now
 
-- **Sign in** with your dashboard account (email, phone or username, and password). The API's token is kept in the
-  phone's secure storage (Keychain / Keystore), and the app opens signed in next time. Sign out revokes it.
-- **Orders**: All, Waiting (oldest first, with the count) and Open, ten at a time, loading more as you scroll; pull
-  to refresh; refreshed every minute. A shop's people see their shops' orders, Kheengz every shop's.
-- **An order**: the buyer (tap to call), where to deliver (tap for directions in Google Maps), the items and total,
-  and a button for each move the API allows next: Confirm, Packed, Send out (pick a saved rider, or a new name and
-  phone, saved for next time), Ready to collect, Delivered, Collected; Cancel or Came back ask why (the buyer is told).
+- **Getting in**
+  - **Sign in** with email, phone or username and the password (Show / Hide), each box saying what is wrong under
+    it in red. The API lets only vendors' people into this app and refuses others before any token exists, with
+    where to go instead (`app: "shops"`, kheengz-laravel `docs/phone-app.md`); the screen stays usable, so another
+    account can sign in.
+  - **Sell on Kheengz**: the same form as the website (you, your business, the terms), then the 6-digit code sent to
+    the email, then straight in.
+  - **Confirm the email** with its code (a new code after 30 seconds); signing in before confirming comes here too.
+  - **Forgot password**: the account, the code sent to its email and phone, a new password, back to Sign in.
+- **Staying signed in offline**: the token and the person are kept in the phone's secure storage, so the app opens
+  with no network; only the API refusing the token signs out.
+- **Home**: Needs you now (orders to confirm open the list), the figures for Today, Week, Month or Year so far in
+  Kampala's days against the days before, each opening the orders it counted, and what sold most. Offline it keeps
+  the last figures and says when they are from.
+- **Orders** (tab with the number to confirm): tabs for each step of the work with their counts (To confirm, To pack,
+  Ready to go, On the way, Handed over, Stopped, All), each explained in a sentence; a search (order number, buyer,
+  phone); ten at a time, more as you scroll, pull to refresh.
+- **An order**: the buyer (tap to call), where to deliver (directions in Google Maps), the items and total, and a
+  button for each move the API allows next (Send out asks which rider; Cancel or Came back ask why).
+- **More**: who is signed in, Sign out (to sign in as someone else), the app's version and server.
 
 ## Run it on your phone (Expo Go, no build)
 
-1. Install **Expo Go** from the Play Store (or the App Store).
-2. Start the API so the phone can reach it (on the same Wi-Fi as the computer):
+1. Install **Expo Go** from the Play Store (or the App Store). Turn off its automatic updates until this app moves to
+   SDK 59 (`../docs/plan-mobile-app.md` §5).
+2. Start the API so the phone can reach it (on the same Wi-Fi as the computer), and the queue worker (it sends the
+   email codes):
    ```
    cd ../kheengz-laravel
    php artisan serve --host=0.0.0.0 --port=8000
+   php artisan queue:work --tries=1 --sleep=1
    ```
-   Windows may ask to let PHP through the firewall: allow it on private networks.
+   Windows may ask to let PHP through the firewall: allow it. The website's dev server is not needed for the app;
+   leave it off to save memory.
 3. Tell the app where the API is: copy `.env.example` to `.env` and set your computer's Wi-Fi address
    (`ipconfig`, "IPv4 Address"), for example `EXPO_PUBLIC_API_URL=http://192.168.1.10:8000/api`.
-   `.env` is never committed (this repository is public).
-4. Start the app and scan the QR code with Expo Go (Android) or the Camera (iPhone):
+   `.env` is never committed (this repository is public). The address changes when the router gives the computer a
+   new one: update `.env` and restart Expo.
+4. Start the app and scan the QR code with Expo Go (Android) or the Camera (iPhone), or type
+   `exp://<the computer's address>:8081` in Expo Go's "Enter URL":
    ```
    npm install
    npx expo start
    ```
-   Changes show on the phone as you save. After changing `.env`, stop and start `npx expo start` again.
+   Changes show on the phone as you save. After changing `.env` or adding a package, stop and start Expo again.
 
-## Checks
+## Checks (one at a time: the development PC is small)
 
 ```
 npx tsc --noEmit
+npx eslint src
 npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves it bundles; delete the folder after
 ```
+
+`npm audit` reports 3 moderate findings in `minimatch` inside Expo's own build tools (`@expo/fingerprint`); npm's only
+"fix" is going back to Expo SDK 52, so they wait for Expo's own update. None of it ships in the app.
 
 ## Layout
 
 | Path | What |
 | --- | --- |
-| `src/app/_layout.tsx` | The root: the session, the splash screen until the stored token is read, and `Stack.Protected` (signed out: Sign in only) |
-| `src/app/sign-in.tsx` | Sign in |
-| `src/app/(app)/index.tsx` | Orders |
-| `src/app/(app)/orders/[id].tsx` | One order and its moves |
-| `src/ctx.tsx` | The session: token in secure storage, profile, sign in and out |
-| `src/lib/api.ts` | The API client: `EXPO_PUBLIC_API_URL` + `/v1/...`, Bearer token, the API's own error words |
+| `src/app/_layout.tsx` | The root: the session, the splash screen until the stored session is read, `Stack.Protected` (signed out: the `(auth)` screens; signed in: `(app)`) |
+| `src/app/(auth)/` | Sign in, Sell on Kheengz, confirm the email, forgot password |
+| `src/app/(app)/_layout.tsx` | The bottom bar: Home, Orders (with the count to confirm), More |
+| `src/app/(app)/index.tsx` | Home |
+| `src/app/(app)/orders/` | The orders list and one order with its moves (its own stack) |
+| `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
+| `src/components/ui/` | The form pieces every screen uses: TextField (label, red border and message, Show / Hide), Button, Notice, ChoiceCards and Checkbox, AuthScaffold, Icon (SF Symbols / Material Symbols) |
+| `src/ctx.tsx` | The session: token and person in secure storage, sign in (`app: "shops"`), finish a sign-in from a code, sign out |
+| `src/lib/api.ts` | The API client: `EXPO_PUBLIC_API_URL` + `/v1/...`, Bearer token, the API's own words, `code` and `offline` |
+| `src/lib/validation.ts` | The web's form rules and words (phone, email, NIN, passwords, codes) and the API's errors put under their boxes |
+| `src/lib/orders.ts`, `period.ts` | The orders tabs and counts; the home's periods in Kampala's days |
 | `src/lib/types.ts`, `format.ts` | The API's shapes this app reads; money and times as the web app writes them |
 | `src/constants/brand.ts` | Kheengz's colours, light and dark, as the phone is set |
 
 ## Next
 
-Push notifications for new orders (a development build: `expo-notifications` needs one), counter sales that work
-offline (expo-sqlite with SQLCipher, an outbox, as the Flutter field apps did), barcode scanning, product photos.
+The plan's step 2: the phone's own database and the sync, so orders read and move with no network
+(`../docs/plan-mobile-app.md` §3-4), then products and stock, money, the business and shops, counter sales.

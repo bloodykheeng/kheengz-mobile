@@ -1,18 +1,26 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import * as SecureStore from "expo-secure-store";
 import * as Device from "expo-device";
-import { api, setApiSession } from "@/lib/api";
+import { api, ApiError, setApiSession } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 const TOKEN_KEY = "kheengz.session";
+/** The person as the API last described them, so the app opens with no network (D45: offline first). */
+const USER_KEY = "kheengz.user";
+
+/** The `app` the sign-in names, so the API lets only vendors' people in (kheengz-laravel docs/phone-app.md). */
+export const SHOP_APP = "shops";
 
 interface Session {
   /** The API token, kept in the phone's secure storage (Keychain / Keystore), never in plain storage. */
   token: string | null;
   user: User | null;
-  /** True while the stored token is read at start: the splash screen stays up. */
+  /** True while the stored session is read at start: the splash screen stays up. */
   isLoading: boolean;
+  /** Email, phone or username and the password. Throws the API's ApiError (`email_unverified`, `role_not_on_app`). */
   signIn: (login: string, password: string) => Promise<void>;
+  /** A sign-in finished elsewhere (an emailed code confirmed): keep the token and the person it came with. */
+  finishSignIn: (token: string, user: User) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -25,10 +33,13 @@ export function useSession(): Session {
   return value;
 }
 
+/** The token's name on the API's list of devices: "Kheengz app on Farouk's Galaxy A15". */
+export const deviceName = () => `Kheengz app on ${Device.deviceName ?? Device.modelName ?? "a phone"}`;
+
 /**
- * Who is signed in on this phone: the token read from secure storage at start, the person's profile from the API,
- * sign-in (`POST v1/auth/login` with the phone's name as the token's device) and sign-out (the token revoked on the
- * API, then forgotten here). A token the API refuses (401) signs the person out.
+ * Who is signed in on this phone. At start the stored token and person are used at once, so the app opens offline;
+ * the profile is then refreshed in the background. Only the API refusing the token (401) signs the person out,
+ * never a missing network.
  */
 export function SessionProvider({ children }: PropsWithChildren) {
   const [token, setToken] = useState<string | null>(null);
@@ -39,27 +50,41 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setToken(null);
     setUser(null);
     setApiSession(null, () => undefined);
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(USER_KEY)]);
   }, []);
+
+  const keep = useCallback(
+    async (newToken: string, person: User) => {
+      await Promise.all([SecureStore.setItemAsync(TOKEN_KEY, newToken), SecureStore.setItemAsync(USER_KEY, JSON.stringify(person))]);
+      setApiSession(newToken, () => void forget());
+      setToken(newToken);
+      setUser(person);
+    },
+    [forget],
+  );
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const stored = await SecureStore.getItemAsync(TOKEN_KEY);
-      if (stored) {
+      const [stored, storedUser] = await Promise.all([SecureStore.getItemAsync(TOKEN_KEY), SecureStore.getItemAsync(USER_KEY)]);
+      if (stored && !cancelled) {
         setApiSession(stored, () => void forget());
-        try {
-          const profile = await api<{ data?: User } & Partial<User>>("GET", "auth/profile");
-          if (!cancelled) {
-            setToken(stored);
-            setUser((profile.data ?? profile) as User);
-          }
-        } catch {
-          // Refused or unreachable: start at sign-in rather than on screens that cannot load.
-          if (!cancelled) await forget();
-        }
+        setToken(stored);
+        if (storedUser) setUser(JSON.parse(storedUser) as User);
       }
       if (!cancelled) setLoading(false);
+      if (!stored) return;
+      try {
+        const profile = await api<{ data?: User } & Partial<User>>("GET", "auth/profile");
+        const fresh = (profile.data ?? profile) as User;
+        if (!cancelled) {
+          setUser(fresh);
+          await SecureStore.setItemAsync(USER_KEY, JSON.stringify(fresh));
+        }
+      } catch (e) {
+        // Offline or the server down: carry on with what the phone knows. A 401 has already signed out (lib/api).
+        if (!(e instanceof ApiError)) throw e;
+      }
     })();
     return () => {
       cancelled = true;
@@ -69,14 +94,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const signIn = useCallback(
     async (login: string, password: string) => {
       const result = await api<{ token: string; user: User }>("POST", "auth/login", {
-        body: { email: login.trim(), password, device_name: `Kheengz app on ${Device.deviceName ?? Device.modelName ?? "a phone"}` },
+        body: { email: login.trim(), password, device_name: deviceName(), app: SHOP_APP },
       });
-      await SecureStore.setItemAsync(TOKEN_KEY, result.token);
-      setApiSession(result.token, () => void forget());
-      setToken(result.token);
-      setUser(result.user);
+      await keep(result.token, result.user);
     },
-    [forget],
+    [keep],
   );
 
   const signOut = useCallback(async () => {
@@ -88,6 +110,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
     await forget();
   }, [forget]);
 
-  const value = useMemo(() => ({ token, user, isLoading, signIn, signOut }), [token, user, isLoading, signIn, signOut]);
+  const value = useMemo(() => ({ token, user, isLoading, signIn, finishSignIn: keep, signOut }), [token, user, isLoading, signIn, keep, signOut]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }

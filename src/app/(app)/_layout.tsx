@@ -1,13 +1,44 @@
-import { Stack } from "expo-router";
+import { Tabs } from "expo-router";
 import { usePalette } from "@/constants/brand";
+import { Icon } from "@/components/ui/Icon";
+import { useOrderCounts } from "@/lib/orders";
 
-/** The signed-in app: the orders, and an order on top of them. */
+/**
+ * The signed-in app: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Each tab keeps its own
+ * stack, so an order opened from Orders keeps Orders lit. The Orders tab carries how many wait to be confirmed.
+ * Products and Money join the bar as they are built.
+ */
 export default function AppLayout() {
   const p = usePalette();
+  const counts = useOrderCounts();
+  const waiting = counts.data?.waiting ?? 0;
+
   return (
-    <Stack screenOptions={{ headerStyle: { backgroundColor: p.card }, headerTintColor: p.brandText, headerTitleStyle: { color: p.text }, contentStyle: { backgroundColor: p.background } }}>
-      <Stack.Screen name="index" options={{ title: "Orders" }} />
-      <Stack.Screen name="orders/[id]" options={{ title: "Order" }} />
-    </Stack>
+    <Tabs
+      screenOptions={{
+        headerStyle: { backgroundColor: p.card },
+        headerTintColor: p.brandText,
+        headerTitleStyle: { color: p.text, fontWeight: "800" },
+        tabBarActiveTintColor: p.brandText,
+        tabBarInactiveTintColor: p.muted,
+        tabBarStyle: { backgroundColor: p.card, borderTopColor: p.border },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        sceneStyle: { backgroundColor: p.background },
+      }}
+    >
+      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: "Orders",
+          headerShown: false,
+          tabBarIcon: ({ color }) => <Icon name="orders" size={24} color={color} />,
+          tabBarBadge: waiting > 0 ? waiting : undefined,
+          tabBarBadgeStyle: { backgroundColor: p.gold, color: "#1F1300", fontWeight: "700" },
+          tabBarAccessibilityLabel: waiting > 0 ? `Orders, ${waiting} to confirm` : "Orders",
+        }}
+      />
+      <Tabs.Screen name="more" options={{ title: "More", tabBarIcon: ({ color }) => <Icon name="more" size={24} color={color} /> }} />
+    </Tabs>
   );
 }

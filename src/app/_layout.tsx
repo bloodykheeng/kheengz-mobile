@@ -9,7 +9,7 @@ SplashScreen.preventAutoHideAsync();
 
 /**
  * The app's root (Expo Router's authentication pattern, SDK 58): the session, then the screens it allows. Signed out,
- * only Sign in; signed in, the app. The splash screen stays until the stored token has been read.
+ * the screens before signing in (sign in, Sell on Kheengz, the email code, forgot password); signed in, the app. The splash screen stays until the stored token has been read.
  */
 export default function Root() {
   const scheme = useColorScheme();
@@ -43,7 +43,7 @@ function RootNavigator() {
         <Stack.Screen name="(app)" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!token}>
-        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
     </Stack>
   );

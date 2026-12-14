@@ -1,7 +1,7 @@
 /**
  * The Kheengz API from the phone: `EXPO_PUBLIC_API_URL` (".env", never committed: see .env.example) plus `/v1/...`,
  * the signed-in person's token as a Bearer header (Sanctum, as the API's `POST v1/auth/login` hands out), and every
- * failure as an ApiError carrying the API's own words (`{ message, errors: { field: [...] } }`).
+ * failure as an ApiError carrying the API's own words (`{ message, code, errors: { field: [...] } }`).
  */
 
 const BASE = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -12,6 +12,10 @@ export class ApiError extends Error {
     /** The HTTP status; 0 when there was no answer at all (offline, the server down or unreachable). */
     public readonly status: number,
     public readonly errors: Record<string, string[]> = {},
+    /** The API's own reason where a screen must act on it (`email_unverified`, `role_not_on_app`). */
+    public readonly code?: string,
+    /** What came with that reason (the email a code went to). */
+    public readonly data?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -19,6 +23,11 @@ export class ApiError extends Error {
   /** The first message for a field, when the API named one. */
   field(name: string): string | undefined {
     return this.errors[name]?.[0];
+  }
+
+  /** No answer at all: the phone is offline or the server cannot be reached. */
+  get offline(): boolean {
+    return this.status === 0;
   }
 }
 
@@ -56,11 +65,17 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
     throw new ApiError("No connection to Kheengz. Check the phone's internet and try again.", 0);
   }
 
-  const json = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]> };
+  const json = (await response.json().catch(() => ({}))) as {
+    message?: string;
+    code?: string;
+    data?: Record<string, unknown>;
+    errors?: Record<string, string[]>;
+  };
   if (!response.ok) {
     if (response.status === 401 && token) onUnauthorised?.();
     const first = json.errors ? Object.values(json.errors)[0]?.[0] : undefined;
-    throw new ApiError(first ?? json.message ?? "Something went wrong. Try again.", response.status, json.errors ?? {});
+    const message = response.status === 429 ? "Too many tries. Wait a minute, then try again." : first ?? json.message ?? "Something went wrong. Try again.";
+    throw new ApiError(message, response.status, json.errors ?? {}, json.code, json.data);
   }
   return json as T;
 }

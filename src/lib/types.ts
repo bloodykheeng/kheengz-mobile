@@ -68,4 +68,30 @@ export interface Page<T> {
   meta: { current_page: number; last_page: number; total: number };
   /** On the orders list: how many are waiting to be confirmed. */
   waiting?: number;
+  /** On the orders list: how many of this person's orders stand at each status. */
+  statuses?: Partial<Record<ShopOrderStatus, number>>;
+}
+
+/** A headline figure and the same number of days just before (`GET v1/dashboard/overview`, docs/dashboard.md). */
+export interface Compared {
+  value: number;
+  previous: number;
+}
+
+export type AttentionKey = "waiting" | "refunds" | "failed_payouts" | "owing" | "my_debt" | "vendors" | "shops" | "category_requests" | "place_requests";
+
+export interface Overview {
+  period: { from: string; to: string; days: number; previous: { from: string; to: string }; shop_id: string | null };
+  figures: {
+    orders: Compared;
+    ordered_value: Compared;
+    average_order: Compared;
+    handed_over: Compared;
+    handed_over_value: Compared;
+    stopped: Compared;
+    commission: Compared;
+  };
+  statuses: { status: string; orders: number }[];
+  top_products: { id: string; name: string; quantity: number; value: number }[];
+  attention: { key: AttentionKey; count: number; amount: number | null; href: string }[];
 }
