@@ -8,7 +8,7 @@ import { timeAgo, ugx } from "@/lib/format";
 import { countFor, ORDER_VIEWS, useOrderCounts, type OrderViewKey } from "@/lib/orders";
 import { rangeLabel } from "@/lib/period";
 import type { Page, ShopOrder } from "@/lib/types";
-import { listOrders, outboxFor } from "@/db/local";
+import { listOrders, outboxFor, shopNames } from "@/db/local";
 import { syncNow } from "@/sync/engine";
 import { useLocalRead } from "@/sync/store";
 import { SyncLine } from "@/sync/SyncLine";
@@ -37,6 +37,7 @@ export default function Orders() {
   const cardWindow = params.moved && params.from && params.to ? { moved: params.moved, from: params.from, to: params.to } : null;
   const [typed, setTyped] = useState(params.q ?? "");
   const counts = useOrderCounts();
+  const manyShops = useLocalRead("shop-names", shopNames).length > 1;
 
   // The search is applied once typing pauses, and kept in the params.
   useEffect(() => {
@@ -174,14 +175,15 @@ export default function Orders() {
           ListHeaderComponent={total ? <Text style={{ color: p.muted, fontSize: 13 }}>{`Showing ${orders.length} of ${total}`}</Text> : undefined}
           ListFooterComponent={windowQuery.isFetchingNextPage ? <RowSkeleton /> : undefined}
           ListEmptyComponent={<Text style={[styles.empty, { color: p.muted }]}>{params.q ? `No orders match "${params.q}".` : view.key === "waiting" ? "Nothing to confirm. New orders show here." : "No orders here."}</Text>}
-          renderItem={({ item }) => <OrderRow order={item} />}
+          renderItem={({ item }) => <OrderRow order={item} showShop={manyShops} />}
         />
       )}
     </View>
   );
 }
 
-function OrderRow({ order }: { order: ShopOrder }) {
+/** showShop: only when the person runs several shops; with one, the bar above already names it. */
+function OrderRow({ order, showShop }: { order: ShopOrder; showShop: boolean }) {
   const p = usePalette();
   const tone = statusTone(order.status, p);
   const steps = outboxFor(order.id);
@@ -200,7 +202,7 @@ function OrderRow({ order }: { order: ShopOrder }) {
       </View>
       <Text style={{ color: p.text, fontSize: 15 }}>
         {order.buyer.name}
-        {order.shop ? ` · ${order.shop.name}` : ""}
+        {showShop && order.shop ? ` · ${order.shop.name}` : ""}
       </Text>
       <View style={styles.rowTop}>
         <Text style={{ color: p.muted, fontSize: 13, flexShrink: 1 }}>

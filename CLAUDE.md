@@ -24,6 +24,10 @@ Read first, in this order:
   the right), never `Alert.alert`; checks inside a form or sheet as a red message there, not a pop-up; a screen or
   list loading shows skeletons in its own shape (`src/components/ui/Skeleton.tsx`), never a lone spinner (a spinner
   only inside a button that is working); colours only from `usePalette()`.
+- **A top bar never repeats the tab's name** (bloodykheeng, 14 Dec 2026: "professional apps don't show Home twice"):
+  Home's bar is the brand, Orders' the shop's name (`src/components/HeaderTitles.tsx`), More has no bar; a deeper screen's
+  title says what is new (the order's number). Likewise nothing on a row repeats what the bar already says (the shop's
+  name only with several shops).
 - **Test it yourself on bloodykheeng's Android phone over USB** before saying a screen works (adb screenshots, taps,
   Wi-Fi off for offline): coding notes `reactnative-expo/test-on-a-usb-phone-with-adb.md`.
 - Test on a phone with Expo Go (`npx expo start`, scan the QR code); a development build only once native modules

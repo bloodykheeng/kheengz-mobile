@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useOrderCounts } from "@/lib/orders";
 import { SyncGate } from "@/sync/SyncGate";
 import { Bell } from "@/components/Bell";
+import { BrandTitle } from "@/components/HeaderTitles";
 
 /**
  * The signed-in app: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Each tab keeps its own
@@ -29,7 +30,7 @@ export default function AppLayout() {
         sceneStyle: { backgroundColor: p.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", headerRight: () => <Bell />, tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: () => <BrandTitle />, headerTitleAlign: "left", headerRight: () => <Bell />, tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
       <Tabs.Screen
         name="orders"
         options={{

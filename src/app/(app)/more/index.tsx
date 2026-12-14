@@ -1,6 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import Constants from "expo-constants";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { localPhone } from "@/lib/format";
@@ -28,6 +29,8 @@ export default function More() {
   const { user, signOut } = useSession();
   const { choice, setChoice } = useThemeChoice();
   const unread = useUnreadCount().data ?? 0;
+  // No bar here (the tab already says More): the account card leads, below the status bar.
+  const insets = useSafeAreaInsets();
   const server = (() => {
     try {
       return new URL(process.env.EXPO_PUBLIC_API_URL ?? "").host;
@@ -61,7 +64,7 @@ export default function More() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={styles.body}>
+    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={[styles.body, { paddingTop: insets.top + 16 }]}>
       <View style={[styles.card, styles.centred, { backgroundColor: p.card, borderColor: p.border }]}>
         <View style={[styles.avatar, { backgroundColor: p.brandSoft }]}>
           <Text style={{ color: p.brandText, fontSize: 22, fontWeight: "800" }}>{(user?.name ?? "?").slice(0, 1).toUpperCase()}</Text>

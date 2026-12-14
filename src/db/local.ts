@@ -132,6 +132,14 @@ export function listOrders({ statuses, search, limit }: { statuses: readonly Sho
   return { rows, total };
 }
 
+/** The names of the shops this phone holds orders for (the Orders bar says whose they are). */
+export function shopNames(): string[] {
+  return db()
+    .getAllSync<{ name: string | null }>("SELECT DISTINCT json_extract(data, '$.shop.name') AS name FROM shop_orders ORDER BY name")
+    .map((r) => r.name)
+    .filter((n): n is string => !!n);
+}
+
 export function orderCounts(): Partial<Record<ShopOrderStatus, number>> {
   const rows = db().getAllSync<{ status: ShopOrderStatus; n: number }>("SELECT status, COUNT(*) AS n FROM shop_orders GROUP BY status");
   return Object.fromEntries(rows.map((r) => [r.status, r.n]));
