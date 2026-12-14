@@ -30,6 +30,7 @@ export default function Notifications() {
     getNextPageParam: (last) => (last.meta.current_page < last.meta.last_page ? last.meta.current_page + 1 : undefined),
   });
   const items = query.data?.pages.flatMap((page) => page.data) ?? [];
+  const total = query.data?.pages[0]?.meta.total;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
 
   const read = useMutation({
@@ -80,7 +81,9 @@ export default function Notifications() {
             if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
           }}
           ListHeaderComponent={
-            query.isError ? (
+            !query.isError ? (
+              total ? <Text style={{ color: p.muted, fontSize: 13 }}>{`Showing ${items.length} of ${total}`}</Text> : undefined
+            ) : query.isError ? (
               <Notice tone={offline ? "warning" : "danger"}>
                 {offline ? "Notifications need the network. These are the last ones loaded." : query.error instanceof ApiError ? query.error.message : "The notifications could not be loaded."}
               </Notice>

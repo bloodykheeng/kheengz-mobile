@@ -75,7 +75,7 @@ export default function More() {
       </View>
 
       <Pressable
-        onPress={() => router.push("/more/notifications")}
+        onPress={() => router.push("/notifications")}
         accessibilityRole="button"
         accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"}
         style={({ pressed }) => [styles.card, styles.row, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}

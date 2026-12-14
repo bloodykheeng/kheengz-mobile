@@ -10,7 +10,7 @@ export function Bell() {
   const unread = useUnreadCount().data ?? 0;
   return (
     <Pressable
-      onPress={() => router.push("/more/notifications")}
+      onPress={() => router.push("/notifications")}
       hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel={unread ? `Notifications, ${unread} unread` : "Notifications"}

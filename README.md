@@ -88,7 +88,8 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | --- | --- |
 | `src/app/_layout.tsx` | The root: the session, the splash screen until the stored session is read, `Stack.Protected` (signed out: the `(auth)` screens; signed in: `(app)`) |
 | `src/app/(auth)/` | Sign in, Sell on Kheengz, confirm the email, forgot password |
-| `src/app/(app)/_layout.tsx` | The bottom bar: Home, Orders (with the count to confirm), More |
+| `src/app/(app)/_layout.tsx` | The signed-in stack: the tabs, and inner pages (an order, notifications) over them, full screen, with Back |
+| `src/app/(app)/(tabs)/` | The bottom bar and its screens: Home, Orders (with the count to confirm), More |
 | `src/app/(app)/index.tsx` | Home |
 | `src/app/(app)/orders/` | The orders list and one order with its moves (its own stack) |
 | `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
