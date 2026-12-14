@@ -48,6 +48,10 @@ export interface ShopOrder {
   items_count?: number;
   confirm_by: string | null;
   created_at: string;
+  /** Kheengz's last change: the phone's download cursor. */
+  updated_at?: string;
+  /** Each step: when it happened (`at`, the phone's time for a step taken offline) and when it reached Kheengz. */
+  changes?: { id: string; from: string | null; to: ShopOrderStatus; actor: string; by: string | null; reason: string | null; at: string; reached_at: string; device: string | null }[];
   shop?: { id: string; name: string; vendor_id: string };
   buyer: { name: string; phone: string };
   delivery?: { area: string | null; street: string | null; directions: string | null } | null;

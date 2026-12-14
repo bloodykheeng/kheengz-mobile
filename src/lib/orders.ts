@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
-import type { Page, ShopOrder, ShopOrderStatus } from "@/lib/types";
+import { orderCounts } from "@/db/local";
+import { useLocalRead } from "@/sync/store";
+import type { ShopOrder, ShopOrderStatus } from "@/lib/types";
 
 /**
  * The orders list's tabs: each a step of the work, in the order a shop does it, with one sentence that says what is
@@ -26,11 +26,29 @@ export function countFor(view: (typeof ORDER_VIEWS)[number], statuses: Partial<R
   return all.filter(([s]) => wanted.length === 0 || wanted.includes(s)).reduce((sum, [, n]) => sum + (n ?? 0), 0);
 }
 
-/** The counts on their own, for the Orders tab's badge (refreshed each minute, and whenever an order moves). */
-export function useOrderCounts() {
-  return useQuery({
-    queryKey: ["shop-orders", "counts"],
-    queryFn: () => api<Page<ShopOrder>>("GET", "shop-orders", { query: { per_page: 1 } }).then((r) => ({ waiting: r.waiting ?? 0, statuses: r.statuses ?? {} })),
-    refetchInterval: 60_000,
-  });
+/** How many orders stand at each status, from the phone's own copy (offline too); read again after every change. */
+export function useOrderCounts(): Partial<Record<ShopOrderStatus, number>> {
+  return useLocalRead("order-counts", orderCounts);
+}
+
+/**
+ * The steps an order may take next, as the API's `ShopOrderStatus::next` has them, so a shop can take several steps
+ * offline (confirm, then pack) before the phone reaches Kheengz, which checks each again when it arrives.
+ */
+export function nextSteps(status: ShopOrderStatus, fulfilment: ShopOrder["fulfilment"]): ShopOrderStatus[] {
+  const out: ShopOrderStatus = fulfilment === "Delivery" ? "Out for delivery" : "Ready for collection";
+  switch (status) {
+    case "Placed":
+      return ["Confirmed", "Cancelled"];
+    case "Confirmed":
+      return ["Packed", out, "Cancelled"];
+    case "Packed":
+      return [out, "Cancelled"];
+    case "Out for delivery":
+      return ["Delivered", "Returned"];
+    case "Ready for collection":
+      return ["Collected", "Cancelled"];
+    default:
+      return [];
+  }
 }

@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 import * as SecureStore from "expo-secure-store";
 import * as Device from "expo-device";
 import { api, ApiError, setApiSession } from "@/lib/api";
+import { wipe } from "@/db/local";
 import type { User } from "@/lib/types";
 
 const TOKEN_KEY = "kheengz.session";
@@ -50,6 +51,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setToken(null);
     setUser(null);
     setApiSession(null, () => undefined);
+    // The shop's data leaves the phone with the person (the next person starts from an empty copy).
+    wipe();
     await Promise.all([SecureStore.deleteItemAsync(TOKEN_KEY), SecureStore.deleteItemAsync(USER_KEY)]);
   }, []);
 

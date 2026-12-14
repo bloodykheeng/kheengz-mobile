@@ -1,11 +1,17 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { statusTone, usePalette, type Palette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
 import { dateTime, localPhone, ugx } from "@/lib/format";
 import type { Page, Rider, ShopOrder, ShopOrderStatus } from "@/lib/types";
+import { getOrder, outboxFor, saveOrders } from "@/db/local";
+import { dismissRefusal, moveOrder } from "@/sync/engine";
+import { useLocalRead, useSyncState } from "@/sync/store";
+import { SyncLine } from "@/sync/SyncLine";
+import { Button } from "@/components/ui/Button";
+import { Notice } from "@/components/ui/Notice";
 
 /** The words on each move's button, as the web dashboard says them. */
 const MOVE_LABEL: Partial<Record<ShopOrderStatus, string>> = {
@@ -23,41 +29,43 @@ const MOVE_LABEL: Partial<Record<ShopOrderStatus, string>> = {
 const NEEDS_REASON: ShopOrderStatus[] = ["Cancelled", "Returned"];
 
 /**
- * One order (`GET v1/shop-orders/{id}`): who, where, what, and the moves the API allows from here (`next`), each
- * confirmed before it is sent (`POST v1/shop-orders/{id}/status`). Sending out asks which rider; cancelling or a
- * return asks why, which the buyer is told. Kheengz only cancels, so the API never offers it more.
+ * One order, from the phone's own copy (D45: offline first): who, where, what, and the steps it may take next. A step
+ * is confirmed, then saved on the phone at once with its own id and time and sent by the sync (now when there is a
+ * network); the order shows it waiting until Kheengz accepts it, or Kheengz's reason when it refuses. Sending out asks
+ * which rider; cancelling or a return asks why, which the buyer is told. An order not on the phone is read from
+ * Kheengz.
  */
 export default function OrderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const p = usePalette();
-  const queryClient = useQueryClient();
+  const sync = useSyncState();
   const [asking, setAsking] = useState<ShopOrderStatus | null>(null);
 
-  const query = useQuery({ queryKey: ["shop-order", id], queryFn: () => api<{ data: ShopOrder }>("GET", `shop-orders/${id}`).then((r) => r.data) });
-  const order = query.data;
+  // Read again whenever the phone's copy changes.
+  const local = useLocalRead(`order|${id}`, () => getOrder(id));
+  const steps = useLocalRead(`order-steps|${id}`, () => outboxFor(id));
+  const query = useQuery({ queryKey: ["shop-order", id], enabled: !local, queryFn: () => api<{ data: ShopOrder }>("GET", `shop-orders/${id}`).then((r) => r.data) });
+  const order = local ?? query.data;
 
-  const move = useMutation({
-    mutationFn: (body: { status: ShopOrderStatus; reason?: string; rider_id?: string; rider_name?: string; rider_phone?: string }) =>
-      api<{ message: string; data: ShopOrder }>("POST", `shop-orders/${id}/status`, { body }),
-    onSuccess: async (result) => {
-      queryClient.setQueryData(["shop-order", id], result.data);
-      await queryClient.invalidateQueries({ queryKey: ["shop-orders"] });
-      setAsking(null);
-      Alert.alert("Done", result.message);
-    },
-    onError: (e) => Alert.alert("Not done", e instanceof ApiError ? e.message : "Something went wrong. Try again."),
-  });
+  const send = (body: { status: ShopOrderStatus; reason?: string; rider_id?: string; rider_name?: string; rider_phone?: string }) => {
+    if (!order) return;
+    const label = MOVE_LABEL[body.status] ?? body.status;
+    if (!local) saveOrders([order]);
+    moveOrder(order, body, label);
+    setAsking(null);
+    Alert.alert(`${label}: saved`, sync.online ? "Sending it to Kheengz now." : "It is kept on this phone and sent when the network is back.");
+  };
 
   const press = (to: ShopOrderStatus) => {
     if (to === "Out for delivery" || NEEDS_REASON.includes(to)) return setAsking(to);
     Alert.alert(`${MOVE_LABEL[to] ?? to}?`, `${order?.reference}`, [
       { text: "Not now", style: "cancel" },
-      { text: MOVE_LABEL[to] ?? to, onPress: () => move.mutate({ status: to }) },
+      { text: MOVE_LABEL[to] ?? to, onPress: () => send({ status: to }) },
     ]);
   };
 
-  if (query.isPending) return <ActivityIndicator style={{ flex: 1 }} color={p.brand} />;
-  if (query.isError || !order) {
+  if (!order && query.isPending) return <ActivityIndicator style={{ flex: 1 }} color={p.brand} />;
+  if (!order) {
     return (
       <View style={styles.centre}>
         <Text style={{ color: p.danger, textAlign: "center" }}>{query.error instanceof ApiError ? query.error.message : "This order could not be loaded."}</Text>
@@ -76,11 +84,22 @@ export default function OrderScreen() {
   return (
     <>
       <Stack.Screen options={{ title: order.reference }} />
+      <SyncLine />
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.head}>
           <Text style={[styles.tag, { backgroundColor: tone.bg, color: tone.fg }]}>{order.status}</Text>
           {order.confirm_by && order.status === "Placed" && <Text style={{ color: p.warningText }}>Confirm by {dateTime(order.confirm_by)}</Text>}
         </View>
+
+        {steps.map((s) =>
+          s.state === "refused" ? (
+            <Notice key={s.id} tone="danger" action={<Button compact variant="secondary" label="Understood" onPress={() => dismissRefusal(s.id)} />}>
+              {`${s.label} was not accepted by Kheengz: ${s.message ?? "no reason given"} The order is shown as Kheengz has it.`}
+            </Notice>
+          ) : (
+            <Notice key={s.id} tone="warning">{`${s.label}, done ${dateTime(s.created_at)}: waiting to send to Kheengz.`}</Notice>
+          ),
+        )}
 
         <Card p={p} title="Buyer">
           <Text style={[styles.strong, { color: p.text }]}>{order.buyer.name}</Text>
@@ -127,19 +146,19 @@ export default function OrderScreen() {
         </Card>
 
         {forward.map((to) => (
-          <Pressable key={to} onPress={() => press(to)} disabled={move.isPending} accessibilityRole="button"
-            style={({ pressed }) => [styles.primary, { backgroundColor: p.brand, opacity: move.isPending ? 0.6 : pressed ? 0.85 : 1 }]}>
-            {move.isPending && move.variables?.status === to ? <ActivityIndicator color={p.onBrand} /> : <Text style={[styles.primaryText, { color: p.onBrand }]}>{MOVE_LABEL[to]}</Text>}
+          <Pressable key={to} onPress={() => press(to)} accessibilityRole="button"
+            style={({ pressed }) => [styles.primary, { backgroundColor: p.brand, opacity: pressed ? 0.85 : 1 }]}>
+            <Text style={[styles.primaryText, { color: p.onBrand }]}>{MOVE_LABEL[to]}</Text>
           </Pressable>
         ))}
         {stops.map((to) => (
-          <Pressable key={to} onPress={() => press(to)} disabled={move.isPending} accessibilityRole="button" style={[styles.secondary, { borderColor: p.danger }]}>
+          <Pressable key={to} onPress={() => press(to)} accessibilityRole="button" style={[styles.secondary, { borderColor: p.danger }]}>
             <Text style={{ color: p.danger, fontWeight: "700" }}>{MOVE_LABEL[to]}</Text>
           </Pressable>
         ))}
       </ScrollView>
 
-      <MoveSheet to={asking} order={order} busy={move.isPending} onClose={() => setAsking(null)} onSend={(body) => move.mutate(body)} />
+      <MoveSheet to={asking} order={order} busy={false} onClose={() => setAsking(null)} onSend={send} />
     </>
   );
 }

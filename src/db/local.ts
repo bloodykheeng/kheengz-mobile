@@ -1,0 +1,211 @@
+import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
+import type { ShopOrder, ShopOrderStatus } from "@/lib/types";
+
+/**
+ * The phone's own copy of the shop's data (D45, plan-mobile-app.md §3): the orders as Kheengz last sent them, the
+ * outbox of work done on the phone and not yet accepted, and where each download stopped. One person's data at a time:
+ * a different person signing in starts from an empty copy. Encrypted with SQLCipher in the development and store
+ * builds; Expo Go cannot, so it is for test data only.
+ */
+
+let opened: SQLiteDatabase | null = null;
+
+const SCHEMA_VERSION = 1;
+
+export function db(): SQLiteDatabase {
+  if (opened) return opened;
+  opened = openDatabaseSync("kheengz.db");
+  const { user_version: version } = opened.getFirstSync<{ user_version: number }>("PRAGMA user_version") ?? { user_version: 0 };
+  if (version < SCHEMA_VERSION) {
+    opened.execSync(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS shop_orders (
+        id TEXT PRIMARY KEY NOT NULL,
+        shop_id TEXT,
+        status TEXT NOT NULL,
+        reference TEXT,
+        buyer_name TEXT,
+        buyer_phone TEXT,
+        created_at TEXT,
+        updated_at TEXT,
+        data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS shop_orders_status_created ON shop_orders (status, created_at);
+      CREATE TABLE IF NOT EXISTS outbox (
+        id TEXT PRIMARY KEY NOT NULL,
+        kind TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'waiting',
+        message TEXT,
+        tries INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX IF NOT EXISTS outbox_state_created ON outbox (state, created_at);
+      CREATE TABLE IF NOT EXISTS sync_state (
+        kind TEXT PRIMARY KEY NOT NULL,
+        server_time TEXT,
+        next TEXT,
+        done INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT);
+      PRAGMA user_version = ${SCHEMA_VERSION};
+    `);
+  }
+  return opened;
+}
+
+/** Forget everything on this phone (sign-out, or another person signing in). */
+export function wipe(): void {
+  db().execSync("DELETE FROM shop_orders; DELETE FROM outbox; DELETE FROM sync_state; DELETE FROM meta;");
+}
+
+export function metaGet(key: string): string | null {
+  return db().getFirstSync<{ value: string | null }>("SELECT value FROM meta WHERE key = ?", key)?.value ?? null;
+}
+
+export function metaSet(key: string, value: string | null): void {
+  db().runSync("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", key, value);
+}
+
+/** The copy belongs to this person: another person's data is wiped first. */
+export function claimFor(userId: string): void {
+  if (metaGet("owner") !== userId) {
+    wipe();
+    metaSet("owner", userId);
+  }
+}
+
+// ── Orders ──────────────────────────────────────────────────────────────
+
+/** Saved as Kheengz sent them, by id (a row sent twice overwrites itself), a whole page in one transaction. */
+export function saveOrders(rows: ShopOrder[]): void {
+  if (rows.length === 0) return;
+  const database = db();
+  database.withTransactionSync(() => {
+    for (const o of rows) {
+      database.runSync(
+        `INSERT INTO shop_orders (id, shop_id, status, reference, buyer_name, buyer_phone, created_at, updated_at, data)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, status = excluded.status, reference = excluded.reference,
+           buyer_name = excluded.buyer_name, buyer_phone = excluded.buyer_phone, created_at = excluded.created_at,
+           updated_at = excluded.updated_at, data = excluded.data`,
+        o.id, o.shop?.id ?? null, o.status, o.reference, o.buyer.name, o.buyer.phone, o.created_at, o.updated_at ?? null, JSON.stringify(o),
+      );
+    }
+  });
+}
+
+/** Orders that left this person's reach (a shop they no longer run) are forgotten. */
+export function keepOnlyOrders(ids: string[]): void {
+  const keep = new Set(ids);
+  const database = db();
+  const local = database.getAllSync<{ id: string }>("SELECT id FROM shop_orders");
+  database.withTransactionSync(() => {
+    for (const { id } of local) if (!keep.has(id)) database.runSync("DELETE FROM shop_orders WHERE id = ?", id);
+  });
+}
+
+/** Typed text as text, never a pattern: % and _ are matched as themselves. */
+const like = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+export function listOrders({ statuses, search, limit }: { statuses: readonly ShopOrderStatus[]; search?: string; limit: number }): { rows: ShopOrder[]; total: number } {
+  const where: string[] = ["status != 'Awaiting payment'"];
+  const params: (string | number)[] = [];
+  if (statuses.length) {
+    where.push(`status IN (${statuses.map(() => "?").join(", ")})`);
+    params.push(...statuses);
+  }
+  const q = search?.trim();
+  if (q) {
+    const digits = q.replace(/\D/g, "");
+    where.push(`(reference LIKE ? ESCAPE '\\' OR buyer_name LIKE ? ESCAPE '\\'${digits ? " OR buyer_phone LIKE ? ESCAPE '\\'" : ""})`);
+    params.push(like(q), like(q), ...(digits ? [like(digits.replace(/^0/, ""))] : []));
+  }
+  const clause = where.join(" AND ");
+  const total = db().getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM shop_orders WHERE ${clause}`, ...params)?.n ?? 0;
+  const order = statuses.length === 1 && statuses[0] === "Placed" ? "created_at ASC, id ASC" : "created_at DESC, id DESC";
+  const rows = db()
+    .getAllSync<{ data: string }>(`SELECT data FROM shop_orders WHERE ${clause} ORDER BY ${order} LIMIT ?`, ...params, limit)
+    .map((r) => JSON.parse(r.data) as ShopOrder);
+  return { rows, total };
+}
+
+export function orderCounts(): Partial<Record<ShopOrderStatus, number>> {
+  const rows = db().getAllSync<{ status: ShopOrderStatus; n: number }>("SELECT status, COUNT(*) AS n FROM shop_orders GROUP BY status");
+  return Object.fromEntries(rows.map((r) => [r.status, r.n]));
+}
+
+export function getOrder(id: string): ShopOrder | null {
+  const row = db().getFirstSync<{ data: string }>("SELECT data FROM shop_orders WHERE id = ?", id);
+  return row ? (JSON.parse(row.data) as ShopOrder) : null;
+}
+
+// ── Outbox ──────────────────────────────────────────────────────────────
+
+export type OutboxState = "waiting" | "refused";
+
+export interface OutboxRow {
+  id: string;
+  kind: "order_move";
+  record_id: string;
+  label: string;
+  body: string;
+  created_at: string;
+  state: OutboxState;
+  message: string | null;
+  tries: number;
+}
+
+export function outboxAdd(row: Pick<OutboxRow, "id" | "kind" | "record_id" | "label" | "body" | "created_at">): void {
+  db().runSync("INSERT INTO outbox (id, kind, record_id, label, body, created_at) VALUES (?, ?, ?, ?, ?, ?)", row.id, row.kind, row.record_id, row.label, row.body, row.created_at);
+}
+
+export function outboxWaiting(): OutboxRow[] {
+  return db().getAllSync<OutboxRow>("SELECT * FROM outbox WHERE state = 'waiting' ORDER BY created_at, id");
+}
+
+export function outboxFor(recordId: string): OutboxRow[] {
+  return db().getAllSync<OutboxRow>("SELECT * FROM outbox WHERE record_id = ? ORDER BY created_at, id", recordId);
+}
+
+export function outboxCounts(): { waiting: number; refused: number } {
+  const rows = db().getAllSync<{ state: OutboxState; n: number }>("SELECT state, COUNT(*) AS n FROM outbox GROUP BY state");
+  const n = (s: OutboxState) => rows.find((r) => r.state === s)?.n ?? 0;
+  return { waiting: n("waiting"), refused: n("refused") };
+}
+
+export function outboxDone(id: string): void {
+  db().runSync("DELETE FROM outbox WHERE id = ?", id);
+}
+
+export function outboxRefuse(id: string, message: string): void {
+  db().runSync("UPDATE outbox SET state = 'refused', message = ?, tries = tries + 1 WHERE id = ?", message, id);
+}
+
+export function outboxTried(id: string): void {
+  db().runSync("UPDATE outbox SET tries = tries + 1 WHERE id = ?", id);
+}
+
+// ── Where each download stopped ─────────────────────────────────────────
+
+export interface SyncCursor {
+  kind: string;
+  server_time: string | null;
+  next: string | null;
+  done: number;
+}
+
+export function cursorOf(kind: string): SyncCursor | null {
+  return db().getFirstSync<SyncCursor>("SELECT * FROM sync_state WHERE kind = ?", kind);
+}
+
+export function saveCursor(kind: string, values: Partial<Omit<SyncCursor, "kind">>): void {
+  const current = cursorOf(kind) ?? { kind, server_time: null, next: null, done: 0 };
+  const merged = { ...current, ...values };
+  db().runSync(
+    "INSERT INTO sync_state (kind, server_time, next, done) VALUES (?, ?, ?, ?) ON CONFLICT(kind) DO UPDATE SET server_time = excluded.server_time, next = excluded.next, done = excluded.done",
+    kind, merged.server_time, merged.next, merged.done,
+  );
+}

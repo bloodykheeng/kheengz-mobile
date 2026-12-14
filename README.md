@@ -18,6 +18,16 @@ runs the whole business from the phone, without the web, offline first. The plan
   - **Forgot password**: the account, the code sent to its email and phone, a new password, back to Sign in.
 - **Staying signed in offline**: the token and the person are kept in the phone's secure storage, so the app opens
   with no network; only the API refusing the token signs out.
+- **Offline first (orders)**: the first time on a phone, the shop's orders come down before the app opens ("Getting
+  your shop ready", with how many of how many; "Waiting for the internet" carries on by itself; Sign out is always
+  there). After that the orders list, its counts and search, and each order are read from the phone's own database
+  (`expo-sqlite`), with or without a network. Moving an order on is saved on the phone at once as a step with its own
+  id and the time it was done, shown "Waiting to send", and sent when there is a network; Kheengz accepts it once
+  however often it is sent, or refuses it with a reason the order then shows (and goes back to how Kheengz has it).
+  Several steps can be taken offline in a row (confirm, then pack). The sync runs when the network returns, when the
+  app comes back to the front, once a minute, and on pull to refresh; a line on top always says where things stand
+  ("All sent", "2 waiting to send", "Offline since 2:10 PM", "1 not accepted"). Signing out with steps not yet sent
+  says so and offers to send them first; signing out clears the phone's copy.
 - **Home**: Needs you now (orders to confirm open the list), the figures for Today, Week, Month or Year so far in
   Kampala's days against the days before, each opening the orders it counted, and what sold most. Offline it keeps
   the last figures and says when they are from.
@@ -75,6 +85,9 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | `src/app/(app)/orders/` | The orders list and one order with its moves (its own stack) |
 | `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
 | `src/components/ui/` | The form pieces every screen uses: TextField (label, red border and message, Show / Hide), Button, Notice, ChoiceCards and Checkbox, AuthScaffold, Icon (SF Symbols / Material Symbols) |
+| `src/db/local.ts` | The phone's database: orders as Kheengz sent them, the outbox of steps not yet accepted, where each download stopped; wiped on sign-out or when another person signs in |
+| `src/sync/` | The sync engine (outbox first, then a probe and pages by cursor, ids still in reach), its store and `useLocalRead`, the first-download gate, the sync line |
+| `src/lib/ulid.ts` | Ids made on the phone (ULIDs from the phone's secure random source) |
 | `src/ctx.tsx` | The session: token and person in secure storage, sign in (`app: "shops"`), finish a sign-in from a code, sign out |
 | `src/lib/api.ts` | The API client: `EXPO_PUBLIC_API_URL` + `/v1/...`, Bearer token, the API's own words, `code` and `offline` |
 | `src/lib/validation.ts` | The web's form rules and words (phone, email, NIN, passwords, codes) and the API's errors put under their boxes |
@@ -84,5 +97,6 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 
 ## Next
 
-The plan's step 2: the phone's own database and the sync, so orders read and move with no network
-(`../docs/plan-mobile-app.md` §3-4), then products and stock, money, the business and shops, counter sales.
+The rest of the plan's step 2 and on (`../docs/plan-mobile-app.md` §4): orders a shop takes itself and counter sales
+recorded offline, then products and stock, riders and places, money, the business and shops. Before a store build:
+SQLCipher for the phone's database (a development build).

@@ -3,6 +3,8 @@ import Constants from "expo-constants";
 import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { localPhone } from "@/lib/format";
+import { outboxCounts } from "@/db/local";
+import { syncNow } from "@/sync/engine";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -21,11 +23,25 @@ export default function More() {
     }
   })();
 
-  const confirmSignOut = () =>
-    Alert.alert("Sign out of this phone?", "You can sign in again, as yourself or as someone else.", [
+  // Work not yet sent is lost with a sign-out (the phone's copy leaves with the person): say so, and offer to send it.
+  const confirmSignOut = () => {
+    const { waiting } = outboxCounts();
+    if (waiting > 0) {
+      return Alert.alert(
+        `${waiting} ${waiting === 1 ? "step is" : "steps are"} not sent yet`,
+        "Signing out now loses them. Send them first: the phone needs the network for that.",
+        [
+          { text: "Stay signed in", style: "cancel" },
+          { text: "Send now", onPress: () => void syncNow().catch(() => undefined) },
+          { text: "Sign out anyway", style: "destructive", onPress: () => void signOut() },
+        ],
+      );
+    }
+    Alert.alert("Sign out of this phone?", "You can sign in again, as yourself or as someone else. Your shop's data is downloaded again then.", [
       { text: "Stay signed in", style: "cancel" },
       { text: "Sign out", style: "destructive", onPress: () => void signOut() },
     ]);
+  };
 
   return (
     <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={styles.body}>

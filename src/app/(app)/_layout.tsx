@@ -2,18 +2,20 @@ import { Tabs } from "expo-router";
 import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 import { useOrderCounts } from "@/lib/orders";
+import { SyncGate } from "@/sync/SyncGate";
 
 /**
  * The signed-in app: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Each tab keeps its own
- * stack, so an order opened from Orders keeps Orders lit. The Orders tab carries how many wait to be confirmed.
+ * stack, so an order opened from Orders keeps Orders lit. The Orders tab carries how many wait to be confirmed (from the
+ * phone's own copy, offline too). Nothing opens before the first download on this phone (SyncGate).
  * Products and Money join the bar as they are built.
  */
 export default function AppLayout() {
   const p = usePalette();
-  const counts = useOrderCounts();
-  const waiting = counts.data?.waiting ?? 0;
+  const waiting = useOrderCounts().Placed ?? 0;
 
   return (
+    <SyncGate>
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: p.card },
@@ -40,5 +42,6 @@ export default function AppLayout() {
       />
       <Tabs.Screen name="more" options={{ title: "More", tabBarIcon: ({ color }) => <Icon name="more" size={24} color={color} /> }} />
     </Tabs>
+    </SyncGate>
   );
 }
