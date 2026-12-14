@@ -203,6 +203,20 @@ export function searchProducts({ shopId, search, limit }: { shopId: string; sear
   return { rows, total };
 }
 
+/**
+ * A sale recorded on this phone takes its quantity off the phone's free count at once, so the next sale offline sees
+ * what is left; the next sync brings Kheengz's own count (every stock movement resends its product).
+ */
+export function takeFree(productId: string, variantId: string, milli: number): void {
+  const row = db().getFirstSync<{ data: string }>("SELECT data FROM products WHERE id = ?", productId);
+  if (!row) return;
+  const product = JSON.parse(row.data) as SaleProduct;
+  const variant = product.variants.find((v) => v.id === variantId);
+  if (!variant || variant.free === null) return;
+  variant.free = String(Math.max(0, Math.round(Number(variant.free) * 1000) - milli) / 1000);
+  db().runSync("UPDATE products SET data = ? WHERE id = ?", JSON.stringify(product), productId);
+}
+
 /** The shops this phone can record sales for (from their products). */
 export function saleShops(): { id: string; name: string }[] {
   return db().getAllSync<{ id: string; name: string }>("SELECT DISTINCT shop_id AS id, json_extract(data, '$.shop_name') AS name FROM products ORDER BY name");

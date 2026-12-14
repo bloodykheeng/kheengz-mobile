@@ -24,6 +24,7 @@ import {
   saveCursor,
   saveOrders,
   saveProducts,
+  takeFree,
   type OutboxRow,
 } from "@/db/local";
 import { bumpVersion, getSyncState, setSyncState } from "@/sync/store";
@@ -234,7 +235,7 @@ export interface RecordedSale {
   street: string;
   directions: string;
   note: string;
-  lines: { variant_id: string; quantity: string; unit_price: number; item: ShopOrderItem }[];
+  lines: { product_id: string; variant_id: string; quantity: string; unit_price: number; item: ShopOrderItem }[];
 }
 
 /**
@@ -298,6 +299,8 @@ export function recordSale(sale: RecordedSale): string {
       items: sale.lines.map((l) => l.item),
     },
   ]);
+  // What was sold is no longer free on this phone, for the next sale made before a sync.
+  for (const line of sale.lines) takeFree(line.product_id, line.variant_id, Math.round(Number(line.quantity) * 1000));
   refreshCounts();
   bumpVersion();
   void syncNow().catch(() => undefined);

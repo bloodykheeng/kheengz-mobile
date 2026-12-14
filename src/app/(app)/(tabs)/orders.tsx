@@ -206,7 +206,7 @@ function OrderRow({ order, showShop }: { order: ShopOrder; showShop: boolean }) 
       </Text>
       <View style={styles.rowTop}>
         <Text style={{ color: p.muted, fontSize: 13, flexShrink: 1 }}>
-          {order.fulfilment === "Delivery" ? order.delivery?.area ?? "Delivery" : "Collects"} · {timeAgo(order.created_at)}
+          {order.fulfilment === "Delivery" ? order.delivery?.area ?? order.delivery?.street ?? "Delivery" : "Collects"} · {timeAgo(order.created_at)}
         </Text>
         <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(order.total)}</Text>
       </View>

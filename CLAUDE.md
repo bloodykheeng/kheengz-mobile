@@ -24,6 +24,11 @@ Read first, in this order:
   the right), never `Alert.alert`; checks inside a form or sheet as a red message there, not a pop-up; a screen or
   list loading shows skeletons in its own shape (`src/components/ui/Skeleton.tsx`), never a lone spinner (a spinner
   only inside a button that is working); colours only from `usePalette()`.
+- **Every form: zod and react-hook-form**, each mistake under its box with a red border (`FormTextField`, a field's
+  `fieldState.error`), never a banner for a field's mistake; the API's own field errors put under their boxes
+  (`applyServerErrors`). **A long form goes in steps** (`src/components/ui/Steps.tsx`: steps across the top, tappable
+  any time, a step with a mistake marked red, Back / Next with the total below; sending goes to the first step with a
+  mistake): Record a sale, Sell on Kheengz (bloodykheeng, 14 Dec 2026).
 - **A top bar never repeats the tab's name** (bloodykheeng, 14 Dec 2026: "professional apps don't show Home twice"):
   Home's bar is the brand, Orders' the shop's name (`src/components/HeaderTitles.tsx`), More has no bar; a deeper screen's
   title says what is new (the order's number). Likewise nothing on a row repeats what the bar already says (the shop's

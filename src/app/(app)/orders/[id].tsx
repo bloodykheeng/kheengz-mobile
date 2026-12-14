@@ -1,7 +1,13 @@
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { isValidPhone, toPhoneDigits } from "@/lib/validation";
+import { FormTextField } from "@/components/ui/TextField";
+import { Icon } from "@/components/ui/Icon";
 import { statusTone, usePalette, type Palette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
 import { dateTime, localPhone, ugx } from "@/lib/format";
@@ -152,8 +158,8 @@ export default function OrderScreen() {
         <Card p={p} title={order.fulfilment === "Delivery" ? "Deliver to" : "Collects from the shop"}>
           {order.delivery ? (
             <>
-              <Text style={[styles.strong, { color: p.text }]}>{order.delivery.area}</Text>
-              {order.delivery.street ? <Text style={{ color: p.text }}>{order.delivery.street}</Text> : null}
+              {order.delivery.area ? <Text style={[styles.strong, { color: p.text }]}>{order.delivery.area}</Text> : null}
+              {order.delivery.street ? <Text style={order.delivery.area ? { color: p.text } : [styles.strong, { color: p.text }]}>{order.delivery.street}</Text> : null}
               {order.delivery.directions ? <Text style={{ color: p.muted }}>{order.delivery.directions}</Text> : null}
               <Pressable onPress={() => void Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([order.delivery?.street, order.delivery?.area, "Uganda"].filter(Boolean).join(", "))}`)}
                 accessibilityRole="link" accessibilityLabel="Directions in Google Maps">
@@ -199,7 +205,7 @@ export default function OrderScreen() {
         ))}
       </ScrollView>
 
-      <MoveSheet to={asking} order={order} busy={false} onClose={() => setAsking(null)} onSend={send} />
+      <MoveSheet to={asking} order={order} onClose={() => setAsking(null)} onSend={send} />
     </>
   );
 }
@@ -219,20 +225,32 @@ function Card({ p, title, children }: { p: Palette; title: string; children: Rea
   );
 }
 
-/** Sending out (which rider: a saved one, or a new name and phone, kept for next time) or stopping (why). */
-function MoveSheet({ to, order, busy, onClose, onSend }: {
+const moveSchema = (sendingOut: boolean) =>
+  z
+    .object({ riderId: z.string(), name: z.string(), phone: z.string(), reason: z.string() })
+    .superRefine((v, ctx) => {
+      if (sendingOut) {
+        if (v.riderId) return;
+        if (v.name.trim().length < 2) ctx.addIssue({ code: "custom", path: ["name"], message: "Enter the rider's name, or choose a saved rider." });
+        if (!isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the rider's phone, like 0772 123 456." });
+      } else if (v.reason.trim().length < 3) {
+        ctx.addIssue({ code: "custom", path: ["reason"], message: "Say why, in a few words. The buyer is told." });
+      }
+    });
+type MoveValues = z.infer<ReturnType<typeof moveSchema>>;
+
+/**
+ * Sending out (which rider: a saved one, or a new name and phone, kept for next time) or stopping (why), as every form:
+ * zod and react-hook-form, each mistake under its box with a red border; a header with the title and an X. The saved
+ * riders need the network; offline a new name and phone are typed.
+ */
+function MoveSheet({ to, order, onClose, onSend }: {
   to: ShopOrderStatus | null;
   order: ShopOrder;
-  busy: boolean;
   onClose: () => void;
   onSend: (body: { status: ShopOrderStatus; reason?: string; rider_id?: string; rider_name?: string; rider_phone?: string }) => void;
 }) {
   const p = usePalette();
-  const [reason, setReason] = useState("");
-  const [riderId, setRiderId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [problem, setProblem] = useState<string | null>(null);
   const sendingOut = to === "Out for delivery";
   const vendorId = order.shop?.vendor_id;
   const riders = useQuery({
@@ -240,55 +258,74 @@ function MoveSheet({ to, order, busy, onClose, onSend }: {
     enabled: sendingOut && !!vendorId,
     queryFn: () => api<Page<Rider>>("GET", `vendors/${vendorId}/riders`, { query: { active: 1, per_page: 50 } }),
   });
+  const { control, handleSubmit, setValue, reset } = useForm<MoveValues>({
+    resolver: zodResolver(moveSchema(sendingOut)),
+    defaultValues: { riderId: "", name: "", phone: "", reason: "" },
+    mode: "onTouched",
+  });
+  const riderId = useWatch({ control, name: "riderId" });
 
-  const send = () => {
-    if (!to) return;
-    if (sendingOut) {
-      if (riderId) return onSend({ status: to, rider_id: riderId });
-      if (name.trim().length < 2 || phone.replace(/\D/g, "").length < 9) return setProblem("Choose a rider, or give a new rider's name and phone.");
-      return onSend({ status: to, rider_name: name.trim(), rider_phone: phone.trim() });
-    }
-    if (reason.trim().length < 3) return setProblem("Say why, in a few words. The buyer is told.");
-    onSend({ status: to, reason: reason.trim() });
+  const close = () => {
+    reset();
+    onClose();
   };
-  const input = [styles.input, { backgroundColor: p.background, borderColor: p.border, color: p.text }];
+  const send = handleSubmit((v) => {
+    if (!to) return;
+    if (sendingOut) onSend(v.riderId ? { status: to, rider_id: v.riderId } : { status: to, rider_name: v.name.trim(), rider_phone: toPhoneDigits(v.phone) });
+    else onSend({ status: to, reason: v.reason.trim() });
+    reset();
+  });
 
   return (
-    <Modal visible={!!to} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal visible={!!to} animationType="slide" transparent onRequestClose={close}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: p.card }]}>
-          <Text style={[styles.sheetTitle, { color: p.text }]}>{to ? MOVE_LABEL[to] : ""} · {order.reference}</Text>
+          <View style={styles.sheetHead}>
+            <Text style={[styles.sheetTitle, { color: p.text }]}>{to ? MOVE_LABEL[to] : ""}</Text>
+            <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close">
+              <Icon name="close" size={24} color={p.muted} />
+            </Pressable>
+          </View>
+          <Text style={{ color: p.muted }}>{order.local ? "This order" : `Order ${order.reference}`}</Text>
           {sendingOut ? (
             <>
+              {riders.isError && <Notice tone="info">Saved riders need the network. Type the rider below; they are saved for next time.</Notice>}
               {(riders.data?.data ?? []).map((r) => (
-                <Pressable key={r.id} onPress={() => setRiderId(r.id === riderId ? null : r.id)} accessibilityRole="radio" accessibilityState={{ checked: r.id === riderId }}
-                  style={[styles.choice, { borderColor: r.id === riderId ? p.brand : p.border, backgroundColor: r.id === riderId ? p.brandSoft : "transparent" }]}>
+                <Pressable
+                  key={r.id}
+                  onPress={() => setValue("riderId", r.id === riderId ? "" : r.id, { shouldValidate: true })}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: r.id === riderId }}
+                  style={[styles.choice, { borderColor: r.id === riderId ? p.brand : p.border, backgroundColor: r.id === riderId ? p.brandSoft : "transparent" }]}
+                >
                   <Text style={{ color: p.text, fontWeight: "600" }}>{r.name}</Text>
                   <Text style={{ color: p.muted }}>{localPhone(r.phone)}</Text>
                 </Pressable>
               ))}
-              <Text style={{ color: p.muted, marginTop: 8 }}>{riders.data?.data.length ? "Or someone new:" : "Who takes it?"}</Text>
-              <TextInput value={name} onChangeText={(v) => { setName(v); setRiderId(null); }} placeholder="Rider's name" placeholderTextColor={p.muted} style={input} accessibilityLabel="Rider's name" />
-              <TextInput value={phone} onChangeText={(v) => { setPhone(v); setRiderId(null); }} placeholder="Rider's phone, 0772 123456" placeholderTextColor={p.muted} keyboardType="phone-pad" style={input} accessibilityLabel="Rider's phone" />
+              {!riderId && (
+                <>
+                  <Text style={{ color: p.muted, marginTop: 4 }}>{riders.data?.data.length ? "Or someone new:" : "Who takes it?"}</Text>
+                  <FormTextField control={control} name="name" label="Rider's name" icon="person" autoCapitalize="words" placeholder="Musa Kato" />
+                  <FormTextField control={control} name="phone" label="Rider's phone" icon="phone" keyboardType="phone-pad" placeholder="0772 123 456" />
+                </>
+              )}
             </>
           ) : (
-            <TextInput value={reason} onChangeText={setReason} placeholder="Why? The buyer is told." placeholderTextColor={p.muted} multiline style={[input, { minHeight: 90 }]} accessibilityLabel="Reason" />
+            <FormTextField control={control} name="reason" label="Why?" placeholder="The buyer is told" multiline hint="A few words, sent to the buyer." />
           )}
-          {problem && <Notice tone="danger">{problem}</Notice>}
           <View style={styles.sheetButtons}>
-            <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" style={[styles.secondary, { borderColor: p.border, flex: 1 }]}>
-              <Text style={{ color: p.text, fontWeight: "600" }}>Not now</Text>
-            </Pressable>
-            <Pressable onPress={send} disabled={busy} accessibilityRole="button" style={[styles.primary, { backgroundColor: sendingOut ? p.brand : p.danger, flex: 1, marginTop: 0 }]}>
-              {busy ? <ActivityIndicator color={p.onBrand} /> : <Text style={[styles.primaryText, { color: p.onBrand }]}>{to ? MOVE_LABEL[to] : ""}</Text>}
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Button variant="secondary" label="Not now" onPress={close} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button variant={sendingOut ? "primary" : "danger"} label={to ? MOVE_LABEL[to] ?? to : ""} onPress={() => void send()} />
+            </View>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
-
 const styles = StyleSheet.create({
   body: { padding: 12, gap: 12, paddingBottom: 32 },
   head: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
@@ -305,7 +342,8 @@ const styles = StyleSheet.create({
   centre: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" },
   sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 10 },
-  sheetTitle: { fontSize: 18, fontWeight: "800", marginBottom: 4 },
+  sheetTitle: { fontSize: 19, fontWeight: "800", flex: 1 },
+  sheetHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   choice: { borderWidth: 1, borderRadius: 12, padding: 12 },
   input: { minHeight: 48, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 16 },
   sheetButtons: { flexDirection: "row", gap: 10, marginTop: 8 },
