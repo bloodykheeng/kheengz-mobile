@@ -1,56 +1,58 @@
-# Welcome to your Expo app 👋
+# Kheengz mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+The Kheengz app for shops: React Native with Expo (SDK 58, TypeScript, Expo Router), workspace decision D9. It talks
+to the Kheengz API (`../kheengz-laravel`) with the same account as the dashboard.
 
-## Get started
+## What it does now
 
-1. Install dependencies
+- **Sign in** with your dashboard account (email, phone or username, and password). The API's token is kept in the
+  phone's secure storage (Keychain / Keystore), and the app opens signed in next time. Sign out revokes it.
+- **Orders**: All, Waiting (oldest first, with the count) and Open, ten at a time, loading more as you scroll; pull
+  to refresh; refreshed every minute. A shop's people see their shops' orders, Kheengz every shop's.
+- **An order**: the buyer (tap to call), where to deliver (tap for directions in Google Maps), the items and total,
+  and a button for each move the API allows next: Confirm, Packed, Send out (pick a saved rider, or a new name and
+  phone, saved for next time), Ready to collect, Delivered, Collected; Cancel or Came back ask why (the buyer is told).
 
-   ```bash
-   npm install
+## Run it on your phone (Expo Go, no build)
+
+1. Install **Expo Go** from the Play Store (or the App Store).
+2. Start the API so the phone can reach it (on the same Wi-Fi as the computer):
    ```
-
-2. Start the app
-
-   ```bash
+   cd ../kheengz-laravel
+   php artisan serve --host=0.0.0.0 --port=8000
+   ```
+   Windows may ask to let PHP through the firewall: allow it on private networks.
+3. Tell the app where the API is: copy `.env.example` to `.env` and set your computer's Wi-Fi address
+   (`ipconfig`, "IPv4 Address"), for example `EXPO_PUBLIC_API_URL=http://192.168.1.10:8000/api`.
+   `.env` is never committed (this repository is public).
+4. Start the app and scan the QR code with Expo Go (Android) or the Camera (iPhone):
+   ```
+   npm install
    npx expo start
    ```
+   Changes show on the phone as you save. After changing `.env`, stop and start `npx expo start` again.
 
-In the output, you'll find options to open the app in a
+## Checks
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+npx tsc --noEmit
+npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves it bundles; delete the folder after
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Layout
 
-### Other setup steps
+| Path | What |
+| --- | --- |
+| `src/app/_layout.tsx` | The root: the session, the splash screen until the stored token is read, and `Stack.Protected` (signed out: Sign in only) |
+| `src/app/sign-in.tsx` | Sign in |
+| `src/app/(app)/index.tsx` | Orders |
+| `src/app/(app)/orders/[id].tsx` | One order and its moves |
+| `src/ctx.tsx` | The session: token in secure storage, profile, sign in and out |
+| `src/lib/api.ts` | The API client: `EXPO_PUBLIC_API_URL` + `/v1/...`, Bearer token, the API's own error words |
+| `src/lib/types.ts`, `format.ts` | The API's shapes this app reads; money and times as the web app writes them |
+| `src/constants/brand.ts` | Kheengz's colours, light and dark, as the phone is set |
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Next
 
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Push notifications for new orders (a development build: `expo-notifications` needs one), counter sales that work
+offline (expo-sqlite with SQLCipher, an outbox, as the Flutter field apps did), barcode scanning, product photos.
