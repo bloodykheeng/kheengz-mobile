@@ -24,6 +24,13 @@ Read first, in this order:
   the right), never `Alert.alert`; checks inside a form or sheet as a red message there, not a pop-up; a screen or
   list loading shows skeletons in its own shape (`src/components/ui/Skeleton.tsx`), never a lone spinner (a spinner
   only inside a button that is working); colours only from `usePalette()`.
+- **Sync is quiet, as in WhatsApp** (D50; bloodykheeng, 15 Dec 2026: "it doesn't put sync everywhere, things just happen
+  smoothly"): no sync bar or Sync button; work not sent carries a small clock on its own item (`Pending`); `SyncLine`
+  shows only "Waiting for network" or "1 change was not accepted · See why". Lists and pages refresh on pull down.
+- **Words a shop owner uses** ("24 free sounds unprofessional"): Available, On hand, Reserved; In stock, Low stock, Out
+  of stock; Draft, On sale, Hidden. Leaving a form with changes not saved asks first (`usePreventRemove`).
+- **A box's placeholder says what to type** ("Enter the product name"), never a sample product, person, place or number
+  (D52; bloodykheeng, 15 Dec 2026: "don't use names of product or people"); rules go in the hint under the label.
 - **Every form: zod and react-hook-form**, each mistake under its box with a red border (`FormTextField`, a field's
   `fieldState.error`), never a banner for a field's mistake; the API's own field errors put under their boxes
   (`applyServerErrors`). **A long form goes in steps** (`src/components/ui/Steps.tsx`: steps across the top, tappable

@@ -20,6 +20,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { SyncLine } from "@/sync/SyncLine";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
+import { Pending } from "@/components/ui/Pending";
 
 /** The words on each move's button, as the web dashboard says them. */
 const MOVE_LABEL: Partial<Record<ShopOrderStatus, string>> = {
@@ -140,7 +141,7 @@ export default function OrderScreen() {
               {`${s.label} was not accepted by Kheengz: ${s.message ?? "no reason given"} The order is shown as Kheengz has it.`}
             </Notice>
           ) : (
-            <Notice key={s.id} tone="warning">{`${s.label}, done ${dateTime(s.created_at)}: waiting to send to Kheengz.`}</Notice>
+            <Pending key={s.id}>{`${s.label}, ${dateTime(s.created_at)}`}</Pending>
           ),
         )}
 
@@ -232,7 +233,7 @@ const moveSchema = (sendingOut: boolean) =>
       if (sendingOut) {
         if (v.riderId) return;
         if (v.name.trim().length < 2) ctx.addIssue({ code: "custom", path: ["name"], message: "Enter the rider's name, or choose a saved rider." });
-        if (!isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the rider's phone, like 0772 123 456." });
+        if (!isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the rider's whole phone number: 10 digits starting with 07, or with the country code." });
       } else if (v.reason.trim().length < 3) {
         ctx.addIssue({ code: "custom", path: ["reason"], message: "Say why, in a few words. The buyer is told." });
       }
@@ -305,13 +306,13 @@ function MoveSheet({ to, order, onClose, onSend }: {
               {!riderId && (
                 <>
                   <Text style={{ color: p.muted, marginTop: 4 }}>{riders.data?.data.length ? "Or someone new:" : "Who takes it?"}</Text>
-                  <FormTextField control={control} name="name" label="Rider's name" icon="person" autoCapitalize="words" placeholder="Musa Kato" />
-                  <FormTextField control={control} name="phone" label="Rider's phone" icon="phone" keyboardType="phone-pad" placeholder="0772 123 456" />
+                  <FormTextField control={control} name="name" label="Rider's name" icon="person" autoCapitalize="words" placeholder="Enter the rider's name" />
+                  <FormTextField control={control} name="phone" label="Rider's phone" icon="phone" keyboardType="phone-pad" placeholder="Enter the rider's phone number" />
                 </>
               )}
             </>
           ) : (
-            <FormTextField control={control} name="reason" label="Why?" placeholder="The buyer is told" multiline hint="A few words, sent to the buyer." />
+            <FormTextField control={control} name="reason" label="Why?" placeholder="Enter the reason" multiline hint="A few words, sent to the buyer." />
           )}
           <View style={styles.sheetButtons}>
             <View style={{ flex: 1 }}>

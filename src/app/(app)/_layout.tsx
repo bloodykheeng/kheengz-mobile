@@ -24,6 +24,8 @@ export default function AppLayout() {
         <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
         <Stack.Screen name="record" options={{ title: "Record a sale" }} />
         <Stack.Screen name="products/[id]" options={{ title: "Product" }} />
+        <Stack.Screen name="products/edit" options={{ title: "Product" }} />
+        <Stack.Screen name="unsent" options={{ title: "Not accepted" }} />
       </Stack>
     </SyncGate>
   );

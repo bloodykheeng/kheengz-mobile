@@ -35,6 +35,22 @@ export interface SaleVariant {
   low_stock_at: string | null;
   /** Each place's figures: on hand, and held for orders. */
   levels: { location_id: string; on_hand: string; reserved: string }[];
+  /** What the product form edits (ProductController's shape). */
+  option_values: string[];
+  sku: string | null;
+  barcode: string | null;
+  unit_id: string;
+  compare_at_price: number | null;
+  weight_grams: number | null;
+  is_active: boolean;
+}
+
+/** A detail filled in for a product (a choice, a number or text). */
+export interface ProductAttributeValue {
+  attribute_id: string;
+  option_id: string | null;
+  number: string | null;
+  text: string | null;
 }
 
 export interface SaleProduct {
@@ -43,12 +59,22 @@ export interface SaleProduct {
   shop_name: string;
   name: string;
   status: string;
+  category: { id: string; name: string } | null;
+  description: string | null;
+  collect_only: boolean;
+  blocked_reason: string | null;
+  published_at: string | null;
+  section_ids: string[];
+  attributes: ProductAttributeValue[];
+  options: { name: string; values: string[] }[];
   photo_url: string | null;
   photos: { id: string; url: string; thumb_url: string }[];
   /** The shop's places that hold stock. */
   locations: { id: string; name: string; is_default: boolean }[];
   variants: SaleVariant[];
   updated_at: string;
+  /** Made on this phone and not yet accepted by Kheengz (the phone's own copy). */
+  local?: boolean;
 }
 
 export interface User {
@@ -140,4 +166,14 @@ export interface Overview {
   statuses: { status: string; orders: number }[];
   top_products: { id: string; name: string; quantity: number; value: number }[];
   attention: { key: AttentionKey; count: number; amount: number | null; href: string }[];
+}
+
+/** The product form's lists kept on the phone (kheengz-laravel PhoneCatalogueController). */
+export interface CatalogueKit {
+  categories: { id: string; name: string; parent_id: string | null; path: string; sort_order: number; attributes: { id: string; is_required: boolean }[] }[];
+  attributes: { id: string; name: string; input_type: "List" | "Number" | "Text"; unit: string | null; hint: string | null; options: { id: string; value: string }[] }[];
+  units: { id: string; name: string; plural: string; allows_decimals: boolean }[];
+  /** `category_ids`: the top categories the shop's type sells in, offered first (D52). */
+  /** A section's `parent_id` and `path` ("Audio › Earphones"): sections sit inside each other (D53). */
+  shops: { id: string; name: string; category_ids: string[]; sections: { id: string; name: string; parent_id?: string | null; path?: string }[]; locations: { id: string; name: string; is_default: boolean }[] }[];
 }

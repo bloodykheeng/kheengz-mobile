@@ -1,5 +1,5 @@
 import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
-import type { SaleProduct, ShopOrder, ShopOrderStatus } from "@/lib/types";
+import type { CatalogueKit, SaleProduct, ShopOrder, ShopOrderStatus } from "@/lib/types";
 import { productState } from "@/lib/stock";
 
 /**
@@ -11,8 +11,11 @@ import { productState } from "@/lib/stock";
 
 let opened: SQLiteDatabase | null = null;
 
-/** 2: the shops' products, to record a sale offline (D49). 3: each product's stock state, for the Products tab. */
-const SCHEMA_VERSION = 3;
+/**
+ * 2: the shops' products, to record a sale offline (D49). 3: each product's stock state, for the Products tab.
+ * 4: each product's category and status, for its filters, and the fields the product form edits (downloaded again).
+ */
+const SCHEMA_VERSION = 4;
 
 export function db(): SQLiteDatabase {
   if (opened) return opened;
@@ -64,6 +67,10 @@ export function db(): SQLiteDatabase {
     if (version < 3) {
       opened.execSync("ALTER TABLE products ADD COLUMN stock_state TEXT; CREATE INDEX IF NOT EXISTS products_shop_state ON products (shop_id, stock_state, name);");
       // Products saved before the column get their state on the next sync.
+      opened.execSync("DELETE FROM sync_state WHERE kind = 'products'; DELETE FROM products;");
+    }
+    if (version < 4) {
+      opened.execSync("ALTER TABLE products ADD COLUMN category_id TEXT; ALTER TABLE products ADD COLUMN status TEXT; CREATE INDEX IF NOT EXISTS products_category ON products (category_id, name);");
       opened.execSync("DELETE FROM sync_state WHERE kind = 'products'; DELETE FROM products;");
     }
     opened.execSync(`PRAGMA user_version = ${SCHEMA_VERSION};`);
@@ -180,9 +187,10 @@ export function saveProducts(rows: SaleProduct[]): void {
   database.withTransactionSync(() => {
     for (const p of rows) {
       database.runSync(
-        `INSERT INTO products (id, shop_id, name, updated_at, stock_state, data) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, name = excluded.name, updated_at = excluded.updated_at, stock_state = excluded.stock_state, data = excluded.data`,
-        p.id, p.shop_id, p.name, p.updated_at, productState(p), JSON.stringify(p),
+        `INSERT INTO products (id, shop_id, name, updated_at, stock_state, category_id, status, data) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET shop_id = excluded.shop_id, name = excluded.name, updated_at = excluded.updated_at, stock_state = excluded.stock_state,
+           category_id = excluded.category_id, status = excluded.status, data = excluded.data`,
+        p.id, p.shop_id, p.name, p.updated_at, productState(p), p.category?.id ?? null, p.status, JSON.stringify(p),
       );
     }
   });
@@ -228,30 +236,104 @@ export function getProduct(id: string): SaleProduct | null {
   return row ? (JSON.parse(row.data) as SaleProduct) : null;
 }
 
-/** The Products tab: every shop's products, searched, by stock state, 20 at a time with how many in all. */
-export function listProducts({ state, search, limit }: { state: "all" | "low" | "out"; search: string; limit: number }): { rows: SaleProduct[]; total: number } {
+/** The Products tab's filters, beside the stock tab and the search. */
+export interface ProductFilters {
+  search: string;
+  categoryId?: string | null;
+  status?: string | null;
+  sectionId?: string | null;
+  shopId?: string | null;
+}
+
+/** A section's id and every section's inside it, from the lists kept on the phone. */
+function sectionBranch(id: string): string[] {
+  const all = getKit()?.shops.flatMap((s) => s.sections) ?? [];
+  const ids = [id];
+  for (let i = 0; i < ids.length && ids.length < 1000; i++) {
+    all.forEach((s) => {
+      if (s.parent_id === ids[i] && !ids.includes(s.id)) ids.push(s.id);
+    });
+  }
+  return ids;
+}
+
+function productWhere(f: ProductFilters): { clause: string; params: (string | number)[] } {
   const where: string[] = ["1 = 1"];
   const params: (string | number)[] = [];
-  if (state !== "all") {
-    where.push("stock_state = ?");
-    params.push(state);
-  }
-  if (search.trim()) {
+  if (f.search.trim()) {
     where.push("name LIKE ? ESCAPE '\\'");
-    params.push(like(search.trim()));
+    params.push(like(f.search.trim()));
   }
-  const clause = where.join(" AND ");
-  const total = db().getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM products WHERE ${clause}`, ...params)?.n ?? 0;
+  if (f.categoryId) {
+    where.push("category_id = ?");
+    params.push(f.categoryId);
+  }
+  if (f.status) {
+    where.push("status = ?");
+    params.push(f.status);
+  }
+  if (f.shopId) {
+    where.push("shop_id = ?");
+    params.push(f.shopId);
+  }
+  if (f.sectionId) {
+    // A section with sections inside it lists what is in them too (D53).
+    const branch = sectionBranch(f.sectionId);
+    where.push(`EXISTS (SELECT 1 FROM json_each(products.data, '$.section_ids') WHERE value IN (${branch.map(() => "?").join(", ")}))`);
+    params.push(...branch);
+  }
+  return { clause: where.join(" AND "), params };
+}
+
+/** The Products tab: every shop's products, searched and filtered, by stock state, 20 at a time with how many in all. */
+export function listProducts({ state, limit, ...filters }: ProductFilters & { state: "all" | "low" | "out"; limit: number }): { rows: SaleProduct[]; total: number } {
+  const { clause, params } = productWhere(filters);
+  const byState = state === "all" ? "" : " AND stock_state = ?";
+  const all = state === "all" ? params : [...params, state];
+  const total = db().getFirstSync<{ n: number }>(`SELECT COUNT(*) AS n FROM products WHERE ${clause}${byState}`, ...all)?.n ?? 0;
   const rows = db()
-    .getAllSync<{ data: string }>(`SELECT data FROM products WHERE ${clause} ORDER BY name, id LIMIT ?`, ...params, limit)
+    .getAllSync<{ data: string }>(`SELECT data FROM products WHERE ${clause}${byState} ORDER BY name, id LIMIT ?`, ...all, limit)
     .map((r) => JSON.parse(r.data) as SaleProduct);
   return { rows, total };
 }
 
-export function productStateCounts(): Record<"all" | "low" | "out", number> {
-  const rows = db().getAllSync<{ state: string | null; n: number }>("SELECT stock_state AS state, COUNT(*) AS n FROM products GROUP BY stock_state");
+/** Each stock tab's count, within the filters chosen. */
+export function productStateCounts(filters: ProductFilters): Record<"all" | "low" | "out", number> {
+  const { clause, params } = productWhere(filters);
+  const rows = db().getAllSync<{ state: string | null; n: number }>(`SELECT stock_state AS state, COUNT(*) AS n FROM products WHERE ${clause} GROUP BY stock_state`, ...params);
   const n = (s: string) => rows.find((r) => r.state === s)?.n ?? 0;
   return { all: rows.reduce((sum, r) => sum + r.n, 0), low: n("low"), out: n("out") };
+}
+
+/** The categories and statuses the phone's products are in, with how many, for the filter choices. */
+export function productFilterChoices(): { categories: { id: string; name: string; n: number }[]; statuses: { value: string; n: number }[] } {
+  const categories = db().getAllSync<{ id: string; name: string; n: number }>(
+    "SELECT category_id AS id, json_extract(data, '$.category.name') AS name, COUNT(*) AS n FROM products WHERE category_id IS NOT NULL GROUP BY category_id ORDER BY name",
+  );
+  const statuses = db().getAllSync<{ value: string; n: number }>("SELECT status AS value, COUNT(*) AS n FROM products WHERE status IS NOT NULL GROUP BY status ORDER BY status");
+  return { categories, statuses };
+}
+
+/** A product made or changed on the phone, kept as the phone has it until Kheengz sends its own copy. */
+export function removeProduct(id: string): void {
+  db().runSync("DELETE FROM products WHERE id = ?", id);
+}
+
+// ── The product form's lists (PhoneCatalogueController), kept for offline ──
+
+export function getKit(): CatalogueKit | null {
+  const raw = metaGet("catalogue-kit");
+  return raw ? (JSON.parse(raw) as CatalogueKit) : null;
+}
+
+export function saveKit(kit: CatalogueKit): void {
+  metaSet("catalogue-kit", JSON.stringify(kit));
+  metaSet("catalogue-kit-at", new Date().toISOString());
+}
+
+/** When the lists were last downloaded (ISO), or null. */
+export function kitAt(): string | null {
+  return metaGet("catalogue-kit-at");
 }
 
 /** The shops this phone can record sales for (from their products). */
@@ -263,7 +345,8 @@ export type OutboxState = "waiting" | "refused";
 
 export interface OutboxRow {
   id: string;
-  kind: "order_move" | "recorded_order" | "stock_change" | "photo_upload";
+  /** `product_save`: a product made or changed on the phone; `product_call`: publish, hide, a photo removed or made first. */
+  kind: "order_move" | "recorded_order" | "stock_change" | "photo_upload" | "product_save" | "product_call";
   record_id: string;
   label: string;
   body: string;
@@ -287,6 +370,21 @@ export function outboxGet(id: string): OutboxRow | null {
 
 export function outboxFor(recordId: string): OutboxRow[] {
   return db().getAllSync<OutboxRow>("SELECT * FROM outbox WHERE record_id = ? ORDER BY created_at, id", recordId);
+}
+
+/** Every piece of work on the phone, waiting or refused. */
+export function outboxAll(): OutboxRow[] {
+  return db().getAllSync<OutboxRow>("SELECT * FROM outbox ORDER BY created_at, id");
+}
+
+/** A change not yet sent takes the newer values (the product form saved again before the network came back). */
+export function outboxUpdate(id: string, body: string, label: string): void {
+  db().runSync("UPDATE outbox SET body = ?, label = ? WHERE id = ?", body, label, id);
+}
+
+/** What Kheengz did not accept, newest first, for the "not accepted" list. */
+export function outboxRefused(): OutboxRow[] {
+  return db().getAllSync<OutboxRow>("SELECT * FROM outbox WHERE state = 'refused' ORDER BY created_at DESC, id DESC");
 }
 
 export function outboxCounts(): { waiting: number; refused: number } {

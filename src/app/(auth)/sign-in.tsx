@@ -66,7 +66,7 @@ export default function SignIn() {
         name="email"
         label="Email, phone or username"
         icon="person"
-        placeholder="0772 123 456 or you@example.com"
+        placeholder="Enter your email"
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="username"

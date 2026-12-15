@@ -93,7 +93,7 @@ function AccountStep({ onSent }: { onSent: (account: string, note: string) => vo
 
   return (
     <>
-      <FormTextField control={control} name="email" label="Email, phone or username" icon="person" placeholder="0772 123 456 or you@example.com" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!isSubmitting} returnKeyType="send" onSubmitEditing={() => void send()} />
+      <FormTextField control={control} name="email" label="Email, phone or username" icon="person" placeholder="Enter your email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!isSubmitting} returnKeyType="send" onSubmitEditing={() => void send()} />
       {formError && <Notice tone="danger">{formError}</Notice>}
       <Button label="Send the code" busyLabel="Sending…" busy={isSubmitting} onPress={() => void send()} />
     </>
@@ -118,7 +118,7 @@ function CodeStep({ account, sentNote, onValid, onBack }: { account: string; sen
   return (
     <>
       <Notice tone="info">{sentNote || `A 6-digit code was sent for ${account}.`}</Notice>
-      <FormTextField control={control} name="otp" label="Code" placeholder="000000" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus transform={(t) => digitsOf(t).slice(0, 6)} editable={!isSubmitting} returnKeyType="done" onSubmitEditing={() => void check()} />
+      <FormTextField control={control} name="otp" label="Code" placeholder="Enter the 6-digit code" keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" maxLength={6} autoFocus transform={(t) => digitsOf(t).slice(0, 6)} editable={!isSubmitting} returnKeyType="done" onSubmitEditing={() => void check()} />
       {formError && <Notice tone="danger">{formError}</Notice>}
       <Button label="Check the code" busyLabel="Checking…" busy={isSubmitting} onPress={() => void check()} />
       <Button variant="ghost" label="Use a different account" onPress={onBack} />
@@ -146,8 +146,8 @@ function PasswordStep({ account, code }: { account: string; code: string }) {
 
   return (
     <>
-      <FormTextField control={control} name="password" label="New password" icon="lock" secret placeholder="Letters and numbers, 8 or more" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" autoFocus editable={!isSubmitting} returnKeyType="next" onSubmitEditing={() => setFocus("password_confirmation")} />
-      <FormTextField control={control} name="password_confirmation" label="New password again" icon="lock" secret placeholder="Type it again" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" editable={!isSubmitting} returnKeyType="done" onSubmitEditing={() => void save()} />
+      <FormTextField control={control} name="password" label="New password" icon="lock" secret placeholder="Enter a new password" hint="Letters and numbers, 8 or more." autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" autoFocus editable={!isSubmitting} returnKeyType="next" onSubmitEditing={() => setFocus("password_confirmation")} />
+      <FormTextField control={control} name="password_confirmation" label="New password again" icon="lock" secret placeholder="Enter the password again" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" editable={!isSubmitting} returnKeyType="done" onSubmitEditing={() => void save()} />
       {formError && <Notice tone="danger">{formError}</Notice>}
       <Button label="Save the new password" busyLabel="Saving…" busy={isSubmitting} onPress={() => void save()} />
     </>

@@ -208,12 +208,16 @@ function OrderRow({ order, showShop }: { order: ShopOrder; showShop: boolean }) 
         <Text style={{ color: p.muted, fontSize: 13, flexShrink: 1 }}>
           {order.fulfilment === "Delivery" ? order.delivery?.area ?? order.delivery?.street ?? "Delivery" : "Collects"} · {timeAgo(order.created_at)}
         </Text>
-        <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(order.total)}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {/* Waiting to send: a small clock, as a message in WhatsApp; nothing louder. */}
+          {waiting && !refused && <Icon name="clock" size={14} color={p.muted} />}
+          <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(order.total)}</Text>
+        </View>
       </View>
-      {(waiting || refused) && (
+      {refused && (
         <View style={styles.rowTop}>
-          <Icon name={refused ? "alert" : "clock"} size={14} color={refused ? p.danger : p.warningText} />
-          <Text style={{ color: refused ? p.danger : p.warningText, fontSize: 12, fontWeight: "700", flex: 1 }}>{refused ? "Not accepted by Kheengz: open to see why" : "Waiting to send"}</Text>
+          <Icon name="alert" size={14} color={p.danger} />
+          <Text style={{ color: p.danger, fontSize: 12, fontWeight: "700", flex: 1 }}>Not accepted by Kheengz: open to see why</Text>
         </View>
       )}
     </Pressable>

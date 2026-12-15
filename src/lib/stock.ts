@@ -105,3 +105,6 @@ export function freeAt(variant: SaleVariant, locationId: string): number {
 }
 
 export const words = (m: number) => String(m / 1000);
+
+/** A product's status as the shop reads it (the API's `ProductStatus`). */
+export const STATUS_LABEL: Record<string, string> = { Draft: "Draft", Active: "On sale", Hidden: "Hidden" };

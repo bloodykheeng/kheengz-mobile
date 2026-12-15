@@ -1,11 +1,11 @@
 import NetInfo from "@react-native-community/netinfo";
 import { Directory, File, Paths } from "expo-file-system";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { api, ApiError, upload } from "@/lib/api";
+import { api, ApiError, uploadFile } from "@/lib/api";
 import { applyChange, type StockChange } from "@/lib/stock";
 import { ulid } from "@/lib/ulid";
 import { nextSteps } from "@/lib/orders";
-import type { OrderChannel, RecordedPayment, SaleProduct, ShopOrder, ShopOrderItem, ShopOrderStatus } from "@/lib/types";
+import type { CatalogueKit, OrderChannel, RecordedPayment, SaleProduct, ShopOrder, ShopOrderItem, ShopOrderStatus } from "@/lib/types";
 import {
   cursorOf,
   deleteOrder,
@@ -13,9 +13,11 @@ import {
   getProduct,
   keepOnlyOrders,
   keepOnlyProducts,
+  kitAt,
   metaGet,
   metaSet,
   outboxAdd,
+  outboxAll,
   outboxCounts,
   outboxDone,
   outboxFor,
@@ -24,8 +26,11 @@ import {
   outboxRemap,
   outboxRetry,
   outboxTried,
+  outboxUpdate,
   outboxWaiting,
+  removeProduct,
   saveCursor,
+  saveKit,
   saveOrders,
   saveProducts,
   takeFree,
@@ -57,6 +62,25 @@ type Probe = { server_time: string; kinds: string[]; changed: string[]; counts?:
 type PageOf<T> = { data: T[]; next: string | null; server_time: string };
 
 let running: Promise<void> | null = null;
+/** Work saved while a pass runs may come after its sending: one more pass follows (a photo waited for the timer). */
+let again = false;
+
+// ── A photo's upload, as a share of its bytes (0 to 1), for the photo to show while it goes ──
+const progress = new Map<string, number>();
+const progressListeners = new Set<() => void>();
+function setProgress(id: string, share: number | null) {
+  if (share === null) progress.delete(id);
+  else progress.set(id, share);
+  progressListeners.forEach((l) => l());
+}
+export function subscribeProgress(listener: () => void): () => void {
+  progressListeners.add(listener);
+  return () => progressListeners.delete(listener);
+}
+/** How far a photo's upload has gone, or null when it is not going now. */
+export function progressOf(id: string): number | null {
+  return progress.get(id) ?? null;
+}
 
 function refreshCounts() {
   const { waiting, refused } = outboxCounts();
@@ -70,8 +94,16 @@ function markOffline() {
 
 /** Run a pass now, or join the one running (never two at once: the notes' "two sync passes" trap). */
 export function syncNow(): Promise<void> {
-  running ??= pass().finally(() => {
+  if (running) {
+    again = true;
+    return running;
+  }
+  running = pass().finally(() => {
     running = null;
+    if (again) {
+      again = false;
+      void syncNow().catch(() => undefined);
+    }
   });
   return running;
 }
@@ -137,10 +169,14 @@ async function pushOutbox(): Promise<void> {
     if (!row || row.state !== "waiting") continue;
     // A step for a sale not yet accepted (refused, or still waiting) waits behind it, without stopping the rest.
     if (row.kind === "order_move" && row.record_id.startsWith("local-")) continue;
+    // Work on a product Kheengz does not have yet (its save refused) waits until the product is fixed and sent.
+    if (row.kind !== "product_save" && productNotOnKheengz(row.record_id)) continue;
     try {
       if (row.kind === "recorded_order") await sendRecorded(row);
       else if (row.kind === "stock_change") await sendStock(row);
       else if (row.kind === "photo_upload") await sendPhoto(row);
+      else if (row.kind === "product_save") await sendProductSave(row);
+      else if (row.kind === "product_call") await sendProductCall(row);
       else await sendMove(row);
     } catch (e) {
       // A failure on the phone itself (a file it cannot read): kept with its reason, not taken for "no network",
@@ -159,8 +195,9 @@ async function pushOutbox(): Promise<void> {
       // sent again (after the stock is counted) or removed.
       outboxRefuse(row.id, e.message);
       if (row.kind === "order_move" && !row.record_id.startsWith("local-")) await refetchOrders([row.record_id]);
-      // A refused stock change: the product goes back to Kheengz's figures.
-      if (row.kind === "stock_change") await refetchProducts([row.record_id]);
+      // A refused stock change or product action (a photo removed, put on sale): the product goes back to Kheengz's
+      // copy. A refused save keeps the phone's copy, for the person to fix in the form.
+      if (row.kind === "stock_change" || row.kind === "product_call") await refetchProducts([row.record_id]);
     }
     refreshCounts();
     bumpVersion();
@@ -199,7 +236,12 @@ async function sendPhoto(row: OutboxRow): Promise<void> {
     outboxRefuse(row.id, "The photo is no longer on this phone. Take it again.");
     return;
   }
-  await upload("products/" + row.record_id + "/photos", kept, "photos[]", { id: row.id });
+  setProgress(row.id, 0);
+  try {
+    await uploadFile("products/" + row.record_id + "/photos", kept.uri, "photos[]", { id: row.id }, (share) => setProgress(row.id, share));
+  } finally {
+    setProgress(row.id, null);
+  }
   outboxDone(row.id);
   kept.delete();
   await refetchProducts([row.record_id]);
@@ -209,7 +251,45 @@ async function refetchProducts(ids: string[]): Promise<void> {
   const query: Record<string, string> = {};
   ids.forEach((id, i) => (query[`ids[${i}]`] = id));
   const page = await api<PageOf<SaleProduct>>("GET", "sync/products", { query });
-  saveProducts(page.data);
+  // A product with more work waiting stays as the phone shows it until that is sent too.
+  const waiting = new Set(outboxWaitingRecords());
+  saveProducts(page.data.filter((p) => !waiting.has(p.id)));
+}
+
+/** A product made or changed on the phone: a new one is sent with the phone's id (saved once), a change whole. */
+async function sendProductSave(row: OutboxRow): Promise<void> {
+  const { method, shop_id: shopId, data } = JSON.parse(row.body) as { method: "POST" | "PUT"; shop_id: string; data: ProductDraft & { id?: string } };
+  // Kinds made on the phone have no id on Kheengz: they are matched by their option values.
+  const variants = data.variants.map(({ id, ...v }) => (id && !id.startsWith("local-") ? { id, ...v } : v));
+  if (method === "POST") await api("POST", `shops/${shopId}/products`, { body: { ...data, id: row.record_id, variants } });
+  else await api("PUT", `products/${row.record_id}`, { body: { ...data, variants } });
+  outboxDone(row.id);
+  // Kheengz has it now: its photos and other work may go (the full copy comes with the refetch, or after that work).
+  const kept = getProduct(row.record_id);
+  if (kept?.local) saveProducts([{ ...kept, local: undefined }]);
+  await refetchProducts([row.record_id]);
+}
+
+/** Put on sale, hide, a photo removed or made the first, or a draft deleted. */
+async function sendProductCall(row: OutboxRow): Promise<void> {
+  const call = JSON.parse(row.body) as ProductCall;
+  try {
+    if (call.firstPhoto) {
+      // The order is worked out now, from the photos Kheengz has (some may have arrived since it was asked).
+      const photos = getProduct(row.record_id)?.photos.map((p) => p.id) ?? [];
+      if (photos.includes(call.firstPhoto)) {
+        await api("PUT", `products/${row.record_id}/photos/order`, { body: { ids: [call.firstPhoto, ...photos.filter((id) => id !== call.firstPhoto)] } });
+      }
+    } else {
+      await api(call.method, call.path, call.body === undefined ? {} : { body: call.body });
+    }
+  } catch (e) {
+    // Already gone (sent twice, or removed on the website): what was asked is done.
+    if (!(e instanceof ApiError && e.status === 404 && call.method === "DELETE")) throw e;
+  }
+  outboxDone(row.id);
+  if (call.deletes) removeProduct(row.record_id);
+  else await refetchProducts([row.record_id]);
 }
 
 async function refetchOrders(ids: string[]): Promise<void> {
@@ -227,9 +307,25 @@ async function pullChanges(): Promise<void> {
     if (!probe.kinds.includes(kind)) continue;
     if (probe.changed.includes(kind)) await pullKind(kind, cursorOf(kind)?.server_time ?? null, probe.server_time);
     const reach = await api<{ ids: string[] }>("GET", `sync/${kind}/ids`);
-    // Sales recorded here and not yet sent are not Kheengz's yet: keep them.
-    KINDS[kind].keepOnly([...reach.ids, ...outboxWaitingRecords()]);
+    // Sales and products made here and not yet accepted (waiting, or refused and to be fixed) are not Kheengz's yet:
+    // keep them.
+    KINDS[kind].keepOnly([...reach.ids, ...outboxAll().map((r) => r.record_id)]);
   }
+  await refreshKit(false).catch(() => undefined);
+}
+
+/** The product form's lists are downloaded again at most this often (they change rarely). */
+const KIT_EVERY_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The product form's lists (categories and their details, units, the shops' sections and places), kept on the phone
+ * so a product can be made offline. `force`: now, when the form opens online.
+ */
+export async function refreshKit(force: boolean): Promise<void> {
+  const at = kitAt();
+  if (!force && at && Date.now() - new Date(at).getTime() < KIT_EVERY_MS) return;
+  saveKit(await api<CatalogueKit>("GET", "app/catalogue"));
+  bumpVersion();
 }
 
 function outboxWaitingRecords(): string[] {
@@ -422,4 +518,129 @@ export function dismissRefusal(id: string): void {
   outboxDone(id);
   refreshCounts();
   bumpVersion();
+}
+
+// ── Products made and changed on the phone (plan step 3) ──────────────────
+
+/** A product as the form sends it (kheengz-laravel ProductController::rules). */
+export interface ProductDraft {
+  name: string;
+  category_id: string;
+  description: string | null;
+  collect_only: boolean;
+  section_ids: string[];
+  attributes: { attribute_id: string; option_id: string | null; number: string | null; text: string | null }[];
+  options: { name: string; values: string[] }[];
+  variants: {
+    id?: string;
+    option_values: string[];
+    sku: string | null;
+    barcode: string | null;
+    unit_id: string;
+    price: number;
+    compare_at_price: number | null;
+    weight_grams: number | null;
+    is_active: boolean;
+    track_stock: boolean;
+    low_stock_at: string | null;
+    price_breaks: { min_quantity: string; unit_price: number }[];
+  }[];
+}
+
+/** One of the product's own calls, kept to send: put on sale, hide, delete, a photo removed or made first. */
+interface ProductCall {
+  method: "POST" | "PUT" | "DELETE";
+  path: string;
+  body?: unknown;
+  /** Make this photo the first (the order is worked out when it is sent). */
+  firstPhoto?: string;
+  /** The product goes from the phone once Kheengz takes it. */
+  deletes?: boolean;
+}
+
+/** A product made on this phone whose first save Kheengz has not accepted (the phone's own copy only). */
+function productNotOnKheengz(id: string): boolean {
+  return getProduct(id)?.local === true;
+}
+
+/**
+ * Save a product made or changed in the form, online or not: the phone shows it at once (`preview`), and it is sent
+ * by the next pass, a new one with the phone's id. A change not yet sent is replaced by the newer one; one Kheengz
+ * refused is dropped, as the person has just fixed it.
+ */
+export function saveProduct(shopId: string, draft: ProductDraft, preview: SaleProduct, label: string): void {
+  const id = preview.id;
+  const earlier = outboxFor(id).filter((r) => r.kind === "product_save");
+  for (const r of earlier.filter((x) => x.state === "refused")) outboxDone(r.id);
+  const waiting = earlier.find((r) => r.state === "waiting");
+  const body = JSON.stringify({ method: preview.local ? "POST" : "PUT", shop_id: shopId, data: draft });
+  if (waiting) outboxUpdate(waiting.id, body, label);
+  else outboxAdd({ id: ulid(), kind: "product_save", record_id: id, label, created_at: new Date().toISOString(), body });
+  saveProducts([preview]);
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
+}
+
+function productCall(product: SaleProduct, label: string, call: ProductCall, preview: SaleProduct | null): void {
+  outboxAdd({ id: ulid(), kind: "product_call", record_id: product.id, label, created_at: new Date().toISOString(), body: JSON.stringify(call) });
+  if (preview) saveProducts([preview]);
+  else if (call.deletes) removeProduct(product.id);
+  refreshCounts();
+  bumpVersion();
+  void syncNow().catch(() => undefined);
+}
+
+export function publishProduct(product: SaleProduct): void {
+  productCall(product, `Put on sale: ${product.name}`, { method: "POST", path: `products/${product.id}/publish` }, { ...product, status: "Active" });
+}
+
+export function hideProduct(product: SaleProduct): void {
+  productCall(product, `Hidden: ${product.name}`, { method: "POST", path: `products/${product.id}/hide` }, { ...product, status: "Hidden" });
+}
+
+/** A draft never on sale. One made on this phone and never accepted simply goes, with its waiting work. */
+export function deleteProduct(product: SaleProduct): void {
+  if (product.local) {
+    for (const r of outboxFor(product.id)) {
+      if (r.kind === "photo_upload") deleteKeptPhoto(r);
+      outboxDone(r.id);
+    }
+    removeProduct(product.id);
+    refreshCounts();
+    bumpVersion();
+    return;
+  }
+  productCall(product, `Deleted: ${product.name}`, { method: "DELETE", path: `products/${product.id}`, deletes: true }, null);
+}
+
+export function removePhoto(product: SaleProduct, photoId: string): void {
+  const photos = product.photos.filter((p) => p.id !== photoId);
+  productCall(product, "Photo removed", { method: "DELETE", path: `products/${product.id}/photos/${photoId}` }, { ...product, photos, photo_url: photos[0]?.thumb_url ?? null });
+}
+
+export function makeFirstPhoto(product: SaleProduct, photoId: string): void {
+  const chosen = product.photos.find((p) => p.id === photoId);
+  if (!chosen) return;
+  const photos = [chosen, ...product.photos.filter((p) => p.id !== photoId)];
+  productCall(product, "Photo made first", { method: "PUT", path: `products/${product.id}/photos/order`, firstPhoto: photoId }, { ...product, photos, photo_url: chosen.thumb_url });
+}
+
+/** A photo still on the phone, not yet sent: it goes, file and all. */
+export function removeWaitingPhoto(rowId: string): void {
+  const row = outboxGet(rowId);
+  if (!row) return;
+  deleteKeptPhoto(row);
+  outboxDone(row.id);
+  refreshCounts();
+  bumpVersion();
+}
+
+function deleteKeptPhoto(row: OutboxRow): void {
+  try {
+    const kept = new File((JSON.parse(row.body) as { file: string }).file);
+    if (kept.exists) kept.delete();
+  } catch {
+    // Already gone: nothing to free.
+  }
 }

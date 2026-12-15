@@ -4,8 +4,7 @@
  * failure as an ApiError carrying the API's own words (`{ message, code, errors: { field: [...] } }`).
  */
 
-import { fetch as expoFetch } from "expo/fetch";
-import type { File } from "expo-file-system";
+import { createUploadTask, FileSystemUploadType } from "expo-file-system/legacy";
 
 const BASE = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
@@ -65,17 +64,34 @@ export function setApiSession(value: string | null, signOut: () => void) {
 type Query = Record<string, string | number | undefined | null>;
 
 /**
- * A file sent as a form (a product photo from the phone), the other fields as text, the same token and the same
- * errors as `api`. Sent with `expo/fetch`, which reads the file's bytes through expo-file-system: React Native's own
- * `{ uri, name, type }` upload fails at once inside Expo Go, whose app folder has "%2540" in its path (14 Dec 2026).
+ * A file on the phone sent as a form (a product photo), the other fields as text, the same token and the same errors
+ * as `api`, reporting how much has gone (0 to 1) so the photo can show it. expo-file-system's upload task reads the
+ * file natively: React Native's own `{ uri, name, type }` form file fails at once inside Expo Go, whose app folder
+ * has "%2540" in its path (14 Dec 2026).
  */
-export async function upload<T>(path: string, file: File, field: string, fields: Record<string, string> = {}): Promise<T> {
+export async function uploadFile<T>(path: string, fileUri: string, field: string, fields: Record<string, string>, onProgress: (share: number) => void): Promise<T> {
   if (!BASE) throw new ApiError("The app has no server address. Set EXPO_PUBLIC_API_URL in .env and restart Expo.", 0);
-  const form = new FormData();
-  Object.entries(fields).forEach(([key, value]) => form.append(key, value));
-  // expo-file-system's File is a Blob (it has bytes()); expo/fetch writes it into the form as the file's own bytes.
-  form.append(field, file as unknown as Blob, file.name);
-  return send<T>(`${BASE}/v1/${path.replace(/^\//, "")}`, { method: "POST", headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: form }, expoFetch as unknown as typeof fetch);
+  const task = createUploadTask(
+    `${BASE}/v1/${path.replace(/^\//, "")}`,
+    fileUri,
+    {
+      httpMethod: "POST",
+      uploadType: FileSystemUploadType.MULTIPART,
+      fieldName: field,
+      mimeType: "image/jpeg",
+      parameters: fields,
+      headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    },
+    ({ totalBytesSent, totalBytesExpectedToSend }) => onProgress(totalBytesExpectedToSend > 0 ? totalBytesSent / totalBytesExpectedToSend : 0),
+  );
+  let result: Awaited<ReturnType<typeof task.uploadAsync>>;
+  try {
+    result = await task.uploadAsync();
+  } catch {
+    throw new ApiError("No connection to Kheengz. Check the phone's internet and try again.", 0);
+  }
+  if (!result) throw new ApiError("The upload was stopped.", 0);
+  return answer<T>(result.status, result.body);
 }
 
 export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, options: { query?: Query; body?: unknown } = {}): Promise<T> {
@@ -98,25 +114,29 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
 }
 
 /** One request and the API's answer: the JSON, or an ApiError in the API's own words (offline: status 0). */
-async function send<T>(url: string, init: RequestInit, request: typeof fetch = fetch): Promise<T> {
+async function send<T>(url: string, init: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await request(url, init);
+    response = await fetch(url, init);
   } catch {
     throw new ApiError("No connection to Kheengz. Check the phone's internet and try again.", 0);
   }
+  return answer<T>(response.status, await response.text().catch(() => ""));
+}
 
-  const json = (await response.json().catch(() => ({}))) as {
-    message?: string;
-    code?: string;
-    data?: Record<string, unknown>;
-    errors?: Record<string, string[]>;
-  };
-  if (!response.ok) {
-    if (response.status === 401 && token) onUnauthorised?.();
+/** The API's answer read: the JSON, or an ApiError in the API's own words (a 401 signs the person out). */
+function answer<T>(status: number, body: string): T {
+  let json: { message?: string; code?: string; data?: Record<string, unknown>; errors?: Record<string, string[]> } = {};
+  try {
+    json = body ? (JSON.parse(body) as typeof json) : {};
+  } catch {
+    // Not JSON (a proxy's error page): the status says enough.
+  }
+  if (status < 200 || status >= 300) {
+    if (status === 401 && token) onUnauthorised?.();
     const first = json.errors ? Object.values(json.errors)[0]?.[0] : undefined;
-    const message = response.status === 429 ? "Too many tries. Wait a minute, then try again." : first ?? json.message ?? "Something went wrong. Try again.";
-    throw new ApiError(message, response.status, json.errors ?? {}, json.code, json.data);
+    const message = status === 429 ? "Too many tries. Wait a minute, then try again." : (first ?? json.message ?? "Something went wrong. Try again.");
+    throw new ApiError(message, status, json.errors ?? {}, json.code, json.data);
   }
   return json as T;
 }

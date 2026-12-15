@@ -103,18 +103,18 @@ export default function Sell() {
               <Text accessibilityRole="header" style={[styles.title, { color: p.text }]}>Sell on Kheengz</Text>
               <Text style={{ color: p.muted, fontSize: 15, lineHeight: 21 }}>Open your shops and get paid to your Mobile Money or bank as each order is paid. We check every seller before their shops open.</Text>
               <FormSection title="You">
-                <FormTextField control={control} name="name" label="Full name" placeholder="As on your national ID" autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("email")} />
-                <FormTextField control={control} name="email" label="Email" icon="mail" placeholder="you@example.com" autoComplete="email" textContentType="emailAddress" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("phone")} hint="We send a code here to confirm it." />
-                <FormTextField control={control} name="phone" label="Phone" icon="phone" placeholder="0772 123 456" autoComplete="tel" textContentType="telephoneNumber" keyboardType="phone-pad" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("password")} />
-                <FormTextField control={control} name="password" label="Password" icon="lock" secret placeholder="Letters and numbers, 8 or more" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("password_confirmation")} />
-                <FormTextField control={control} name="password_confirmation" label="Password again" icon="lock" secret placeholder="Type it again" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" editable={!off} />
+                <FormTextField control={control} name="name" label="Full name" placeholder="Enter your full name" hint="As on your national ID." autoComplete="name" textContentType="name" autoCapitalize="words" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("email")} />
+                <FormTextField control={control} name="email" label="Email" icon="mail" placeholder="Enter your email" autoComplete="email" textContentType="emailAddress" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("phone")} hint="We send a code here to confirm it." />
+                <FormTextField control={control} name="phone" label="Phone" icon="phone" placeholder="Enter your phone number" autoComplete="tel" textContentType="telephoneNumber" keyboardType="phone-pad" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("password")} />
+                <FormTextField control={control} name="password" label="Password" icon="lock" secret placeholder="Enter a password" hint="Letters and numbers, 8 or more." autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" returnKeyType="next" editable={!off} onSubmitEditing={() => setFocus("password_confirmation")} />
+                <FormTextField control={control} name="password_confirmation" label="Password again" icon="lock" secret placeholder="Enter the password again" autoComplete="new-password" textContentType="newPassword" autoCapitalize="none" editable={!off} />
               </FormSection>
             </>
           )}
 
           {step === 1 && (
             <FormSection title="Your business">
-              <FormTextField control={control} name="vendor_name" label="Business name" icon="store" placeholder="Home Nest" autoCapitalize="words" editable={!off} hint="The name you trade and are paid under. Each shop gets its own name later." />
+              <FormTextField control={control} name="vendor_name" label="Business name" icon="store" placeholder="Enter your business name" autoCapitalize="words" editable={!off} hint="The name you trade and are paid under. Each shop gets its own name later." />
               <Controller
                 control={control}
                 name="kind"
@@ -122,9 +122,9 @@ export default function Sell() {
                   <ChoiceCards label="You sell as" value={field.value} onChange={field.onChange} options={[{ value: "Individual", label: "Myself" }, { value: "Company", label: "A registered company" }]} />
                 )}
               />
-              <FormTextField control={control} name="national_id_number" label="National ID Number (NIN)" icon="id" placeholder="CM 9012 3456 78AB" autoCapitalize="characters" autoCorrect={false} editable={!off} hint={kind === "Company" ? "The owner's or a director's." : undefined} />
-              {kind === "Company" && <FormTextField control={control} name="registration_number" label="URSB registration number" placeholder="80020001234567" keyboardType="number-pad" editable={!off} />}
-              <FormTextField control={control} name="address" label="Business address" icon="location" placeholder="Kikuubo, Kampala" autoComplete="street-address" editable={!off} hint="Optional. Where you work from." />
+              <FormTextField control={control} name="national_id_number" label="National ID Number (NIN)" icon="id" placeholder="Enter your NIN" autoCapitalize="characters" autoCorrect={false} editable={!off} hint={kind === "Company" ? "The owner's or a director's." : undefined} />
+              {kind === "Company" && <FormTextField control={control} name="registration_number" label="URSB registration number" placeholder="Enter the registration number" keyboardType="number-pad" editable={!off} />}
+              <FormTextField control={control} name="address" label="Business address" icon="location" placeholder="Enter your business address" autoComplete="street-address" editable={!off} hint="Optional. Where you work from." />
             </FormSection>
           )}
 

@@ -26,12 +26,13 @@ runs the whole business from the phone, without the web, offline first. The plan
   your shop ready", with how many of how many; "Waiting for the internet" carries on by itself; Sign out is always
   there). After that the orders list, its counts and search, and each order are read from the phone's own database
   (`expo-sqlite`), with or without a network. Moving an order on is saved on the phone at once as a step with its own
-  id and the time it was done, shown "Waiting to send", and sent when there is a network; Kheengz accepts it once
+  id and the time it was done, with a small clock until it is sent, and sent when there is a network; Kheengz accepts it once
   however often it is sent, or refuses it with a reason the order then shows (and goes back to how Kheengz has it).
   Several steps can be taken offline in a row (confirm, then pack). The sync runs when the network returns, when the
-  app comes back to the front, once a minute, and on pull to refresh; a line on top always says where things stand
-  ("All sent", "2 waiting to send", "Offline since 2:10 PM", "1 not accepted"). Signing out with steps not yet sent
-  says so and offers to send them first; signing out clears the phone's copy.
+  app comes back to the front, once a minute, and on pull to refresh, quietly, as in WhatsApp (D50): no sync bar;
+  only "Waiting for network" when offline, and "1 change was not accepted · See why" (the list of refusals: open it,
+  send again, or let it go). Signing out with steps not yet sent says so and offers to send them first; signing out
+  clears the phone's copy (a token Kheengz stops taking keeps it for the same person).
 - **Home**: Needs you now (orders to confirm open the list), the figures for Today, Week, Month or Year so far in
   Kampala's days against the days before, each opening the orders it counted, and what sold most. Offline it keeps
   the last figures and says when they are from.
@@ -47,14 +48,22 @@ runs the whole business from the phone, without the web, offline first. The plan
   Saved at once as an order titled "Number when sent", steps can be taken on it offline, and when it reaches Kheengz
   the screen follows it to its real number (`KZ...`). Refused (stock short): "Send again" after counting, or "Remove
   this sale".
-- **Products** (tab): All, Running low, None free, with counts; search; a photo, the price and how much is free on each
-  row; "Showing 20 of 312", more as you scroll.
-- **A product**, with or without a network: its photos, and **Add photo** (take one or choose from the gallery,
-  squared, made smaller, "Waiting to send" until it reaches Kheengz, then sent by itself); each kind's stock (Free, On
-  the shelf, Held for orders, per place when the shop has several, "Running low" at the shop's mark) with **Add stock**
+- **Products** (tab): All, Low stock, Out of stock, with counts; search; filters (status, category, section, shop) as
+  chips to remove; a photo, the price, the stock ("24 pieces in stock") and the status on each row; "Showing 20 of
+  312", more as you scroll; **Add product**.
+- **A product**, with or without a network: its status (Draft, On sale, Hidden) with **Put on sale** / **Hide**,
+  **Delete** for a draft, and **Edit**; About (description, details, sections); its photos (tap: full screen, swipe,
+  pinch or double-tap to zoom, **Make cover**, **Remove**) and **Add photo** (take one or choose from the gallery,
+  squared, made smaller, a clock until sent, a bar with the percent while it uploads); each option's stock (Available,
+  On hand, Reserved, per place when the shop has several, "Low stock" at the reorder level) with **Add stock**
   (a delivery, or a buyer bringing it back), **Count**, **Damaged** and **Move** (between places). A change shows at once
   and reaches Kheengz once, at the time it was made on the phone; one Kheengz refuses puts the figures back, with the
-  reason and "Send again".
+  reason and "Send again". Pull down to refresh.
+- **Add or edit a product** (D51), offline too, in three steps: Basics (shop, name, category searched by its path,
+  description, sections, collect only), Details (what the category asks), Prices (options like Size, each combination's
+  price, was-price, unit, stock tracked, reorder level, bulk prices, SKU, barcode). Mistakes under their boxes, steps
+  with one marked red; leaving with changes not saved asks first. A new product is a draft with the phone's id until
+  Kheengz has it.
 - **More**: who is signed in; **Notifications** (the bell on Home with the unread count; tapping one marks it read
   and opens its order); **Looks**: as the phone, light or dark, kept on the phone; Sign out (warning about steps not
   yet sent); the app's version and server.
@@ -108,6 +117,9 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | `src/app/(app)/index.tsx` | Home |
 | `src/app/(app)/orders/` | The orders list and one order with its moves (its own stack) |
 | `src/app/(app)/(tabs)/products.tsx`, `src/app/(app)/products/[id].tsx` | The products list; one product with its photos and stock |
+| `src/app/(app)/products/edit.tsx` | Add or edit a product in three steps (D51) |
+| `src/app/(app)/unsent.tsx` | What Kheengz did not accept, with its reason (the quiet sync line links here) |
+| `src/components/PhotoViewer.tsx`, `src/components/ui/Pending.tsx` | Photos full screen with zoom; the small clock for work not sent yet |
 | `src/lib/stock.ts` | Add stock, Count, Damaged, Move: their words, and the change applied to the phone's copy at once |
 | `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
 | `src/components/ui/` | The form pieces every screen uses: TextField (label, red border and message, Show / Hide), Button, Notice, ChoiceCards and Checkbox, AuthScaffold, Icon (SF Symbols / Material Symbols) |

@@ -24,7 +24,7 @@ export const requiredText = (message: string, min = 1) => z.string().trim().min(
 export const email = () => z.string().trim().min(1, "Enter the email address.").email("Enter a valid email address.");
 
 export const typedPhone = () =>
-  z.string().trim().min(1, "Enter the phone number.").refine((v) => isValidPhone(toPhoneDigits(v)), "Enter your phone number, like 0772 123 456, or with its country code.");
+  z.string().trim().min(1, "Enter the phone number.").refine((v) => isValidPhone(toPhoneDigits(v)), "Enter your whole phone number: 10 digits starting with 07, or with the country code.");
 
 /** Something typed in the "email, phone or username" box: a phone must be complete, or the server can only say "not found". */
 export const credential = () =>
@@ -32,7 +32,7 @@ export const credential = () =>
     .string()
     .trim()
     .min(1, "Enter your email, phone number or username.")
-    .refine((v) => !/^[+\d\s()-]+$/.test(v) || isValidPhone(toPhoneDigits(v)), "Enter the whole phone number, like 0772 123 456.");
+    .refine((v) => !/^[+\d\s()-]+$/.test(v) || isValidPhone(toPhoneDigits(v)), "Enter the whole phone number: 10 digits starting with 07, or with the country code.");
 
 export const newPassword = () =>
   z

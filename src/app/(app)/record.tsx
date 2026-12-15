@@ -55,8 +55,8 @@ function makeSchema(picked: Picked) {
         if (l.price.trim() && !(Number(l.price) >= 1)) ctx.addIssue({ code: "custom", path: ["lines", i, "price"], message: "Enter a price, or leave it empty for the listed one." });
       });
       if (!walkIn && v.name.trim().length < 2) ctx.addIssue({ code: "custom", path: ["name"], message: "Enter the buyer's name." });
-      if (!walkIn && !isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the buyer's phone, like 0772 123 456: the rider calls it." });
-      if (walkIn && v.phone.trim() && !isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the whole number, like 0772 123 456, or leave it empty." });
+      if (!walkIn && !isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the buyer's whole phone number: 10 digits starting with 07. The rider calls it." });
+      if (walkIn && v.phone.trim() && !isValidPhone(toPhoneDigits(v.phone))) ctx.addIssue({ code: "custom", path: ["phone"], message: "Enter the whole phone number, 10 digits starting with 07, or leave it empty." });
       if (!walkIn && v.fulfilment === "Delivery" && !v.street.trim()) ctx.addIssue({ code: "custom", path: ["street"], message: "Say where to deliver." });
       if (walkIn && v.payment === "Pay on delivery") ctx.addIssue({ code: "custom", path: ["payment"], message: "A walk-in pays there and then: cash or Mobile Money." });
     });
@@ -246,8 +246,8 @@ export default function RecordSale() {
           {step === 1 && (
             <>
               <Section title={walkIn ? "The buyer (optional for a walk-in)" : "The buyer"}>
-                <FormTextField control={control} name="name" label="Name" autoCapitalize="words" placeholder={walkIn ? "Walk-in buyer" : "Their name"} />
-                <FormTextField control={control} name="phone" label="Phone" icon="phone" keyboardType="phone-pad" placeholder="0772 123 456" hint={walkIn ? "For a receipt later, or leave it empty." : "The rider calls it; Kheengz texts the order number."} />
+                <FormTextField control={control} name="name" label="Name" autoCapitalize="words" placeholder="Enter the buyer's name" />
+                <FormTextField control={control} name="phone" label="Phone" icon="phone" keyboardType="phone-pad" placeholder="Enter the buyer's phone number" hint={walkIn ? "For a receipt later, or leave it empty." : "The rider calls it; Kheengz texts the order number."} />
               </Section>
               {!walkIn && (
                 <Section title="Delivery or collection">
@@ -263,9 +263,9 @@ export default function RecordSale() {
                   />
                   {delivery && (
                     <>
-                      <FormTextField control={control} name="street" label="Where" icon="location" placeholder="Ntinda, near the stage" />
-                      <FormTextField control={control} name="directions" label="Directions (optional)" placeholder="The blue gate" />
-                      <FormTextField control={control} name="fee" label="Delivery fee" keyboardType="number-pad" transform={(t) => t.replace(/\D/g, "")} placeholder="0" hint="UGX, added to the total." />
+                      <FormTextField control={control} name="street" label="Where" icon="location" placeholder="Enter the delivery place" />
+                      <FormTextField control={control} name="directions" label="Directions (optional)" placeholder="Enter the directions" />
+                      <FormTextField control={control} name="fee" label="Delivery fee" keyboardType="number-pad" transform={(t) => t.replace(/\D/g, "")} placeholder="Enter the delivery fee" hint="UGX, added to the total." />
                     </>
                   )}
                 </Section>
@@ -289,7 +289,7 @@ export default function RecordSale() {
                   )}
                 />
               </Section>
-              <FormTextField control={control} name="note" label="Note (optional)" placeholder="Anything to remember" multiline />
+              <FormTextField control={control} name="note" label="Note (optional)" placeholder="Enter a note" multiline />
               <View style={[styles.summary, { backgroundColor: p.card, borderColor: p.border }]}>
                 <Row label={`Items (${lines.fields.length})`} value={ugx(itemsTotal)} />
                 {delivery && <Row label="Delivery" value={deliveryFee ? ugx(deliveryFee) : "Free"} />}

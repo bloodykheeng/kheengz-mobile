@@ -38,6 +38,14 @@ const ICONS = {
   camera: { ios: "camera", android: "photo_camera" },
   gallery: { ios: "photo.on.rectangle", android: "photo_library" },
   photo: { ios: "photo", android: "image" },
+  filter: { ios: "line.3.horizontal.decrease.circle", android: "filter_list" },
+  plus: { ios: "plus", android: "add" },
+  edit: { ios: "pencil", android: "edit" },
+  trash: { ios: "trash", android: "delete" },
+  star: { ios: "star.fill", android: "star" },
+  hide: { ios: "eye.slash", android: "visibility_off" },
+  sale: { ios: "tag", android: "sell" },
+  x: { ios: "xmark", android: "close" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

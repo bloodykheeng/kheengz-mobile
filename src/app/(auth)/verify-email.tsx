@@ -69,7 +69,7 @@ export default function VerifyEmail() {
         control={control}
         name="code"
         label="Code"
-        placeholder="000000"
+        placeholder="Enter the 6-digit code"
         keyboardType="number-pad"
         autoComplete="one-time-code"
         textContentType="oneTimeCode"
