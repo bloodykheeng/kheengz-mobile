@@ -46,6 +46,10 @@ const ICONS = {
   hide: { ios: "eye.slash", android: "visibility_off" },
   sale: { ios: "tag", android: "sell" },
   x: { ios: "xmark", android: "close" },
+  cart: { ios: "cart", android: "shopping_cart" },
+  categories: { ios: "square.grid.2x2", android: "category" },
+  receipt: { ios: "doc.text", android: "receipt_long" },
+  minus: { ios: "minus", android: "remove" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

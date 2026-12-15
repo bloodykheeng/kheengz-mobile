@@ -11,10 +11,12 @@ import { Intro } from "@/components/Intro";
 SplashScreen.preventAutoHideAsync();
 
 /**
- * The app's root (Expo Router's authentication pattern, SDK 58): the session, then the screens it allows. Signed out,
- * the screens before signing in (sign in, Sell on Kheengz, the email code, forgot password); signed in, the app. The
- * splash screen stays until the stored token has been read. Around it: the light / dark choice and the app's own dialogs.
+ * The app's root (Expo Router's authentication pattern, SDK 58): the marketplace for everyone (D46), then the screens
+ * the session allows. Signed out, the screens before signing in (sign in, Sell on Kheengz, the email code, forgot
+ * password); signed in, the shop side. The splash screen stays until the stored token has been read. Around it: the
+ * light / dark choice and the app's own dialogs.
  */
+export const unstable_settings = { anchor: "(market)" };
 export default function Root() {
   const scheme = useColorScheme();
   // One client for the app's life: lists cached between screens, refetched when the phone comes back online.
@@ -47,6 +49,8 @@ function RootNavigator() {
   const p = usePalette();
   return (
     <Stack screenOptions={{ headerStyle: { backgroundColor: p.card }, headerTintColor: p.brandText, headerTitleStyle: { color: p.text }, contentStyle: { backgroundColor: p.background } }}>
+      {/* The marketplace, for everyone (D46): the app opens here; My shop and Sell on Kheengz lead to the rest. */}
+      <Stack.Screen name="(market)" options={{ headerShown: false }} />
       <Stack.Protected guard={!!token}>
         <Stack.Screen name="(app)" options={{ headerShown: false }} />
       </Stack.Protected>

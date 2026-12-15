@@ -29,6 +29,10 @@ Read first, in this order:
   shows only "Waiting for network" or "1 change was not accepted · See why". Lists and pages refresh on pull down.
 - **Words a shop owner uses** ("24 free sounds unprofessional"): Available, On hand, Reserved; In stock, Low stock, Out
   of stock; Draft, On sale, Hidden. Leaving a form with changes not saved asks first (`usePreventRemove`).
+- **One app, the marketplace first** (D46, D47): `src/app/(market)/` for everyone (no account, no code to buy: name and
+  phone), the shop side behind sign-in; buyer data in `market.db` (`src/market/store.ts`), never the shop's `kheengz.db`.
+  The marketplace reads the same public API as the website and shows the same things; a new buyer screen on the
+  website gets its twin here.
 - **A box's placeholder says what to type** ("Enter the product name"), never a sample product, person, place or number
   (D52; bloodykheeng, 15 Dec 2026: "don't use names of product or people"); rules go in the hint under the label.
 - **Every form: zod and react-hook-form**, each mistake under its box with a red border (`FormTextField`, a field's

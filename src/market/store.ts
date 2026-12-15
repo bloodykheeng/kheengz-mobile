@@ -1,0 +1,162 @@
+import { useSyncExternalStore } from "react";
+import { openDatabaseSync, type SQLiteDatabase } from "expo-sqlite";
+import * as SecureStore from "expo-secure-store";
+import type { CartLine } from "@/market/types";
+
+/**
+ * The buyer's side kept on the phone (D46, D47), in its own file so signing out of a shop never touches it: the cart,
+ * the orders placed on this phone with each one's key, the pages already seen (browsing them keeps working offline),
+ * and, when the buyer confirmed their phone once, the token that lists every order of it (kept in the phone's secure
+ * store, as the shop sign-in is).
+ */
+
+let opened: SQLiteDatabase | null = null;
+
+function db(): SQLiteDatabase {
+  if (opened) return opened;
+  opened = openDatabaseSync("market.db");
+  opened.execSync(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS seen (url TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL, saved_at TEXT NOT NULL);
+  `);
+  return opened;
+}
+
+function kvGet<T>(key: string, fallback: T): T {
+  const row = db().getFirstSync<{ value: string }>("SELECT value FROM kv WHERE key = ?", [key]);
+  if (!row) return fallback;
+  try {
+    return JSON.parse(row.value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function kvSet(key: string, value: unknown): void {
+  db().runSync("INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [key, JSON.stringify(value)]);
+}
+
+// ── What changed, for the screens that show it ───────────────────────────────
+
+const listeners = new Set<() => void>();
+let version = 0;
+function changed() {
+  version++;
+  listeners.forEach((l) => l());
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const cache = new Map<string, { v: number; value: unknown }>();
+
+/** What `read` gives, read again only when the cart, the orders or the token changed (`key` names the read). */
+export function useMarketRead<T>(key: string, read: () => T): T {
+  return useSyncExternalStore(subscribe, () => {
+    const hit = cache.get(key);
+    if (hit && hit.v === version) return hit.value as T;
+    const value = read();
+    cache.set(key, { v: version, value });
+    return value;
+  });
+}
+
+// ── Pages already seen (D46: browsing what was seen works offline) ───────────
+
+export function remember(url: string, body: unknown): void {
+  db().runSync("INSERT INTO seen (url, body, saved_at) VALUES (?, ?, ?) ON CONFLICT(url) DO UPDATE SET body = excluded.body, saved_at = excluded.saved_at", [url, JSON.stringify(body), new Date().toISOString()]);
+  // Keep the last 300 pages.
+  db().runSync("DELETE FROM seen WHERE url NOT IN (SELECT url FROM seen ORDER BY saved_at DESC LIMIT 300)");
+}
+
+export function recall<T>(url: string): T | null {
+  const row = db().getFirstSync<{ body: string }>("SELECT body FROM seen WHERE url = ?", [url]);
+  if (!row) return null;
+  try {
+    return JSON.parse(row.body) as T;
+  } catch {
+    return null;
+  }
+}
+
+// ── The cart ─────────────────────────────────────────────────────────────────
+
+export function cart(): CartLine[] {
+  return kvGet<CartLine[]>("cart", []);
+}
+
+/** Adds to a line already there, or a new line at the top. */
+export function addToCart(line: CartLine): void {
+  const lines = cart();
+  const at = lines.findIndex((l) => l.variant_id === line.variant_id);
+  if (at >= 0) lines[at] = { ...lines[at], quantity: String(Number(lines[at].quantity) + Number(line.quantity)) };
+  else lines.unshift(line);
+  kvSet("cart", lines);
+  changed();
+}
+
+export function setCartQuantity(variantId: string, quantity: string): void {
+  kvSet("cart", cart().map((l) => (l.variant_id === variantId ? { ...l, quantity } : l)));
+  changed();
+}
+
+export function removeFromCart(variantIds: string[]): void {
+  kvSet("cart", cart().filter((l) => !variantIds.includes(l.variant_id)));
+  changed();
+}
+
+export const cartCount = () => cart().length;
+
+// ── Orders placed on this phone (D47: each one's key opens it) ───────────────
+
+export interface PlacedHere {
+  number: string;
+  key: string;
+  placed_at: string;
+  total: number;
+  shops: string;
+}
+
+export function placedHere(): PlacedHere[] {
+  return kvGet<PlacedHere[]>("placed", []);
+}
+
+export function rememberOrder(order: PlacedHere): void {
+  kvSet("placed", [order, ...placedHere().filter((o) => o.number !== order.number)].slice(0, 100));
+  changed();
+}
+
+export const orderKey = (number: string) => placedHere().find((o) => o.number === number)?.key ?? null;
+
+// ── The buyer's name and phone, to fill checkout next time (typed by them, on their own phone) ──
+
+export interface BuyerDetails {
+  name: string;
+  phone: string;
+  email: string;
+  area: { id: string; label: string } | null;
+  street: string;
+  directions: string;
+}
+
+export const buyerDetails = (): BuyerDetails | null => kvGet<BuyerDetails | null>("buyer", null);
+export const saveBuyerDetails = (details: BuyerDetails) => kvSet("buyer", details);
+
+// ── Which side the app was last on (D46: it opens where you left it) ─────────
+
+export type Side = "market" | "shop";
+export const lastSide = (): Side => kvGet<Side>("side", "market");
+export const setSide = (side: Side) => kvSet("side", side);
+
+// ── A confirmed phone (D40): lists every order of it ─────────────────────────
+
+const TOKEN_KEY = "kheengz.buyer-token";
+
+export const buyerToken = () => SecureStore.getItemAsync(TOKEN_KEY);
+export async function setBuyerToken(token: string | null): Promise<void> {
+  if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
+  else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  changed();
+}

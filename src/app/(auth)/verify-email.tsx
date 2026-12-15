@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { setSide } from "@/market/store";
 import { useSession } from "@/ctx";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
@@ -42,6 +43,7 @@ export default function VerifyEmail() {
     setFormError(null);
     try {
       const result = await api<{ token: string; user: User }>("POST", "auth/email/verify", { body: { email, code: v.code } });
+      setSide("shop");
       await finishSignIn(result.token, result.user);
     } catch (e) {
       setFormError(applyServerErrors(e, setError, ["code"]));

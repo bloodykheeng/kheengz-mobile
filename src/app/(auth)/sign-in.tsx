@@ -7,6 +7,7 @@ import { z } from "zod";
 import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { ApiError } from "@/lib/api";
+import { setSide } from "@/market/store";
 import { applyServerErrors, credential } from "@/lib/validation";
 import { AuthScaffold } from "@/components/ui/AuthScaffold";
 import { FormTextField } from "@/components/ui/TextField";
@@ -39,6 +40,8 @@ export default function SignIn() {
   const submit = handleSubmit(async (v) => {
     setFormError(null);
     try {
+      // Signed in: the shop side, now and when the app next opens (D46).
+      setSide("shop");
       await signIn(v.email, v.password);
     } catch (e) {
       if (e instanceof ApiError && e.code === "email_unverified") {

@@ -8,6 +8,7 @@ import { localPhone } from "@/lib/format";
 import { useUnreadCount } from "@/lib/notifications";
 import { useThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { outboxCounts } from "@/db/local";
+import { setSide } from "@/market/store";
 import { syncNow } from "@/sync/engine";
 import { Button } from "@/components/ui/Button";
 import { useDialog } from "@/components/ui/Dialog";
@@ -83,6 +84,22 @@ export default function More() {
         <Icon name="bell" size={22} color={p.brandText} />
         <Text style={{ color: p.text, fontSize: 16, fontWeight: "600", flex: 1 }}>Notifications</Text>
         {unread > 0 && <Text style={[styles.badge, { backgroundColor: p.gold }]}>{unread}</Text>}
+        <Icon name="chevronRight" size={20} color={p.muted} />
+      </Pressable>
+
+      <Pressable
+        onPress={() => {
+          setSide("market");
+          router.replace("/(market)/(tabs)");
+        }}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.card, styles.row, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}
+      >
+        <Icon name="store" size={22} color={p.brandText} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: p.text, fontSize: 16, fontWeight: "600" }}>Shop on Kheengz</Text>
+          <Text style={{ color: p.muted, fontSize: 13 }}>Every shop, as buyers see it. Your shop stays signed in.</Text>
+        </View>
         <Icon name="chevronRight" size={20} color={p.muted} />
       </Pressable>
 

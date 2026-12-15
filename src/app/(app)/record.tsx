@@ -50,7 +50,7 @@ function makeSchema(picked: Picked) {
         if (milli <= 0) ctx.addIssue({ code: "custom", path: ["lines", i, "quantity"], message: "Enter how many." });
         else if (chosen && !chosen.variant.unit.allows_decimals && milli % 1000 !== 0) ctx.addIssue({ code: "custom", path: ["lines", i, "quantity"], message: `Whole ${chosen.variant.unit.plural} only.` });
         else if (chosen?.variant.track_stock && chosen.variant.free !== null && (asked.get(l.variantId) ?? 0) > toMilli(chosen.variant.free)) {
-          ctx.addIssue({ code: "custom", path: ["lines", i, "quantity"], message: `Only ${quantityWords(chosen.variant.free, chosen.variant.unit)} free. Add stock first, or sell fewer.` });
+          ctx.addIssue({ code: "custom", path: ["lines", i, "quantity"], message: `Only ${quantityWords(chosen.variant.free, chosen.variant.unit)} available. Add stock first, or sell fewer.` });
         }
         if (l.price.trim() && !(Number(l.price) >= 1)) ctx.addIssue({ code: "custom", path: ["lines", i, "price"], message: "Enter a price, or leave it empty for the listed one." });
       });
@@ -231,7 +231,7 @@ export default function RecordSale() {
                       {quantityError ? (
                         <FieldMessage text={quantityError} />
                       ) : chosen.variant.track_stock && chosen.variant.free !== null ? (
-                        <Text style={{ color: p.muted, fontSize: 13 }}>{`${quantityWords(chosen.variant.free, chosen.variant.unit)} free on this phone's count`}</Text>
+                        <Text style={{ color: p.muted, fontSize: 13 }}>{`${quantityWords(chosen.variant.free, chosen.variant.unit)} available on this phone's count`}</Text>
                       ) : null}
                       <FormTextField control={control} name={`lines.${i}.price`} label="Price each" keyboardType="number-pad" transform={(t) => t.replace(/\D/g, "")} placeholder={`${ugx(unitPriceFor(chosen.variant, values.lines?.[i]?.quantity ?? "1"))}, the listed price`} />
                     </View>
@@ -359,7 +359,7 @@ function ProductPicker({ shopId, visible, onClose, onPick }: { shopId: string; v
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={{ color: p.text, fontWeight: "700", fontSize: 15 }}>{item.name}</Text>
                     <Text style={{ color: soldOut ? p.danger : p.muted, fontSize: 13 }}>
-                      {several ? `${item.variants.length} kinds` : soldOut ? "None free" : `${ugx(only?.price)} a ${only?.unit.name ?? "piece"}`}
+                      {several ? `${item.variants.length} kinds` : soldOut ? "Out of stock" : `${ugx(only?.price)} a ${only?.unit.name ?? "piece"}`}
                     </Text>
                   </View>
                   <Icon name={several ? "chevronRight" : "check"} size={20} color={soldOut ? p.muted : p.brandText} />
@@ -370,7 +370,7 @@ function ProductPicker({ shopId, visible, onClose, onPick }: { shopId: string; v
                       <Chip
                         key={v.id}
                         disabled={none(v)}
-                        label={`${v.label || "Standard"} · ${ugx(v.price)} · ${v.track_stock && v.free !== null ? (none(v) ? "none free" : `${quantityWords(v.free, v.unit)} free`) : "not counted"}`}
+                        label={`${v.label || "Standard"} · ${ugx(v.price)} · ${v.track_stock && v.free !== null ? (none(v) ? "out of stock" : `${quantityWords(v.free, v.unit)} available`) : "not counted"}`}
                         on={false}
                         onPress={() => onPick(item, v)}
                       />
