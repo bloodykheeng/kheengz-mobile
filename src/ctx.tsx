@@ -3,11 +3,21 @@ import * as SecureStore from "expo-secure-store";
 import * as Device from "expo-device";
 import { api, ApiError, setApiSession } from "@/lib/api";
 import { wipe } from "@/db/local";
+import { setBusinessTimezone } from "@/lib/period";
 import type { User } from "@/lib/types";
 
 const TOKEN_KEY = "kheengz.session";
 /** The person as the API last described them, so the app opens with no network (D45: offline first). */
 const USER_KEY = "kheengz.user";
+/** The business's zone as the API last sent it, so "today" on Home is the business's day offline too (lib/period). */
+const ZONE_KEY = "kheengz.business_zone";
+
+/** What the sign-in and the confirmed email answer with. */
+export interface SignInAnswer {
+  token: string;
+  user: User;
+  business_timezone?: string;
+}
 
 /** The `app` the sign-in names, so the API lets only vendors' people in (kheengz-laravel docs/phone-app.md). */
 export const SHOP_APP = "shops";
@@ -20,8 +30,8 @@ interface Session {
   isLoading: boolean;
   /** Email, phone or username and the password. Throws the API's ApiError (`email_unverified`, `role_not_on_app`). */
   signIn: (login: string, password: string) => Promise<void>;
-  /** A sign-in finished elsewhere (an emailed code confirmed): keep the token and the person it came with. */
-  finishSignIn: (token: string, user: User) => Promise<void>;
+  /** A sign-in finished elsewhere (an emailed code confirmed): keep the token, the person and the business's zone. */
+  finishSignIn: (answer: SignInAnswer) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -35,6 +45,16 @@ export function useSession(): Session {
 }
 
 /** The token's name on the API's list of devices: "Kheengz app on Farouk's Galaxy A15". */
+/**
+ * The business's zone the API sent, used at once and kept for the next start. An answer without one (an older
+ * server) changes nothing kept.
+ */
+async function keepZone(zone: string | undefined) {
+  if (!zone) return;
+  setBusinessTimezone(zone);
+  await SecureStore.setItemAsync(ZONE_KEY, zone);
+}
+
 export const deviceName = () => `Kheengz app on ${Device.deviceName ?? Device.modelName ?? "a phone"}`;
 
 /**
@@ -62,8 +82,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, []);
 
   const keep = useCallback(
-    async (newToken: string, person: User) => {
-      await Promise.all([SecureStore.setItemAsync(TOKEN_KEY, newToken), SecureStore.setItemAsync(USER_KEY, JSON.stringify(person))]);
+    async ({ token: newToken, user: person, business_timezone }: SignInAnswer) => {
+      await Promise.all([SecureStore.setItemAsync(TOKEN_KEY, newToken), SecureStore.setItemAsync(USER_KEY, JSON.stringify(person)), keepZone(business_timezone)]);
       setApiSession(newToken, () => void forget(false));
       setToken(newToken);
       setUser(person);
@@ -74,7 +94,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const [stored, storedUser] = await Promise.all([SecureStore.getItemAsync(TOKEN_KEY), SecureStore.getItemAsync(USER_KEY)]);
+      const [stored, storedUser, storedZone] = await Promise.all([
+        SecureStore.getItemAsync(TOKEN_KEY),
+        SecureStore.getItemAsync(USER_KEY),
+        SecureStore.getItemAsync(ZONE_KEY),
+      ]);
+      // Before the splash goes, so Home's first "today" is already the business's.
+      setBusinessTimezone(storedZone);
       if (stored && !cancelled) {
         setApiSession(stored, () => void forget(false));
         setToken(stored);
@@ -84,11 +110,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
       if (!cancelled) setLoading(false);
       if (!stored) return;
       try {
-        // `GET auth/profile` answers `{ message, user, permissions }`.
-        const { user: fresh } = await api<{ user: User }>("GET", "auth/profile");
+        // `GET auth/profile` answers `{ message, user, permissions, business_timezone }`.
+        const { user: fresh, business_timezone } = await api<{ user: User; business_timezone?: string }>("GET", "auth/profile");
         if (!cancelled) {
+          await Promise.all([SecureStore.setItemAsync(USER_KEY, JSON.stringify(fresh)), keepZone(business_timezone)]);
           setUser(fresh);
-          await SecureStore.setItemAsync(USER_KEY, JSON.stringify(fresh));
         }
       } catch (e) {
         // Offline or the server down: carry on with what the phone knows. A 401 has already signed out (lib/api).
@@ -102,10 +128,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const signIn = useCallback(
     async (login: string, password: string) => {
-      const result = await api<{ token: string; user: User }>("POST", "auth/login", {
+      const result = await api<SignInAnswer>("POST", "auth/login", {
         body: { email: login.trim(), password, device_name: deviceName(), app: SHOP_APP },
       });
-      await keep(result.token, result.user);
+      await keep(result);
     },
     [keep],
   );

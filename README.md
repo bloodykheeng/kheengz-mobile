@@ -34,7 +34,7 @@ runs the whole business from the phone, without the web, offline first. The plan
   send again, or let it go). Signing out with steps not yet sent says so and offers to send them first; signing out
   clears the phone's copy (a token Kheengz stops taking keeps it for the same person).
 - **Home**: Needs you now (orders to confirm open the list), the figures for Today, Week, Month or Year so far in
-  Kampala's days against the days before, each opening the orders it counted, and what sold most. Offline it keeps
+  the business's days (on the zone Kheengz sends at sign-in, kept for offline starts) against the days before, each opening the orders it counted, and what sold most. Offline it keeps
   the last figures and says when they are from.
 - **Orders** (tab with the number to confirm): tabs for each step of the work with their counts (To confirm, To pack,
   Ready to go, On the way, Handed over, Stopped, All), each explained in a sentence; a search (order number, buyer,
@@ -131,7 +131,7 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | `src/ctx.tsx` | The session: token and person in secure storage, sign in (`app: "shops"`), finish a sign-in from a code, sign out |
 | `src/lib/api.ts` | The API client: `EXPO_PUBLIC_API_URL` + `/v1/...`, Bearer token, the API's own words, `code` and `offline` |
 | `src/lib/validation.ts` | The web's form rules and words (phone, email, NIN, passwords, codes) and the API's errors put under their boxes |
-| `src/lib/orders.ts`, `period.ts` | The orders tabs and counts; the home's periods in Kampala's days |
+| `src/lib/orders.ts`, `period.ts` | The orders tabs and counts; the home's periods in the business's days (`setBusinessTimezone`, from the API's `business_timezone`) |
 | `src/lib/types.ts`, `format.ts` | The API's shapes this app reads; money and times as the web app writes them |
 | `src/constants/brand.ts` | Kheengz's colours, light and dark, as the phone is set |
 

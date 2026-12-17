@@ -5,9 +5,8 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { setSide } from "@/market/store";
-import { useSession } from "@/ctx";
+import { useSession, type SignInAnswer } from "@/ctx";
 import { api } from "@/lib/api";
-import type { User } from "@/lib/types";
 import { applyServerErrors, digitsOf, sixDigitCode } from "@/lib/validation";
 import { AuthScaffold } from "@/components/ui/AuthScaffold";
 import { FormTextField } from "@/components/ui/TextField";
@@ -42,9 +41,9 @@ export default function VerifyEmail() {
   const verify = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      const result = await api<{ token: string; user: User }>("POST", "auth/email/verify", { body: { email, code: v.code } });
+      const result = await api<SignInAnswer>("POST", "auth/email/verify", { body: { email, code: v.code } });
       setSide("shop");
-      await finishSignIn(result.token, result.user);
+      await finishSignIn(result);
     } catch (e) {
       setFormError(applyServerErrors(e, setError, ["code"]));
     }
