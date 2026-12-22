@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { useColorScheme } from "react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { makeQueryClient } from "@/lib/queryClient";
 import { SessionProvider, useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { ThemeChoiceProvider } from "@/lib/theme";
@@ -19,8 +20,9 @@ SplashScreen.preventAutoHideAsync();
 export const unstable_settings = { anchor: "(market)" };
 export default function Root() {
   const scheme = useColorScheme();
-  // One client for the app's life: lists cached between screens, refetched when the phone comes back online.
-  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 15_000 } } }));
+  // One client for the app's life: lists cached between screens, refetched when the phone comes back online or the
+  // app comes back to the front (src/lib/queryClient.ts).
+  const [queryClient] = useState(makeQueryClient);
 
   return (
     <ThemeChoiceProvider>

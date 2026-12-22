@@ -27,6 +27,9 @@ export interface ProductCard {
   price: number;
   was_price: number | null;
   in_stock: boolean;
+  /** Null before the first review (D57). A copy kept from before reviews has neither. */
+  rating?: number | null;
+  reviews_count?: number;
   shop: { name: string; slug: string };
 }
 
@@ -71,6 +74,8 @@ export interface StoreLocation {
 }
 
 export interface StoreShop extends ShopCard {
+  rating?: number | null;
+  reviews_count?: number;
   description: string | null;
   in_business_since: string | null;
   sections: (SectionLink & { parent_slug: string | null; photo_url: string | null; products_count: number })[];
@@ -97,6 +102,8 @@ export interface StoreProduct {
   name: string;
   description: string | null;
   collect_only: boolean;
+  rating?: number | null;
+  reviews_count?: number;
   category: { name: string; slug: string; path: string };
   sections: SectionLink[];
   photos: (StoredImage & { id: string; variant_id: string | null })[];
@@ -209,9 +216,12 @@ export interface OrderPart {
   total: number;
   confirm_by: string | null;
   can_cancel: boolean;
+  /** Handed over: its items, and the shop, can be rated (D57). */
+  can_review?: boolean;
+  review?: OwnReview | null;
   rider: { name: string; phone: string } | null;
   collect_from: { name: string; address: string; area: string; opening_hours: string | null; phone: string | null } | null;
-  items: { id: string; product_name: string; variant_label: string | null; quantity: string; unit_name: string; unit_plural: string; unit_price: number; line_total: number; photo_url?: string | null }[];
+  items: { id: string; product_name: string; variant_label: string | null; quantity: string; unit_name: string; unit_plural: string; unit_price: number; line_total: number; photo_url?: string | null; review?: OwnReview | null }[];
   steps: { status: ShopOrderStatus; reason: string | null; at: string }[];
 }
 
@@ -242,5 +252,101 @@ export interface BuyerOrder {
   pay_gateways: Gateway[];
   pay_by: string | null;
   created_at: string;
+  media_limits?: MediaLimits;
   parts: OrderPart[];
+}
+
+// ── Reviews and comments (D57), as kheengz-nextjs services/types/feedback.ts ──
+
+export interface Media {
+  id: string;
+  kind: "Photo" | "Video";
+  status: "Processing" | "Ready" | "Failed";
+  url: string | null;
+  thumb_url: string | null;
+  duration_seconds: number | null;
+}
+
+export interface MediaLimits {
+  max_files: number;
+  photo_mb: number;
+  videos: boolean;
+  video_mb: number;
+  video_seconds: number;
+}
+
+/** The buyer's own review of an item, or of a shop, on their order. */
+export interface OwnReview {
+  id: string;
+  rating: number;
+  body: string | null;
+  hidden_reason: string | null;
+  media: Media[];
+}
+
+export const REVIEW_SORTS = [
+  { value: "newest", label: "Newest" },
+  { value: "helpful", label: "Most helpful" },
+  { value: "highest", label: "Highest" },
+  { value: "lowest", label: "Lowest" },
+] as const;
+export type ReviewSort = (typeof REVIEW_SORTS)[number]["value"];
+
+export const REPORT_REASONS = ["Spam or advertising", "Rude or hateful", "Not true", "Shows private details", "Nudity or violence", "Something else"] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+interface Said {
+  id: string;
+  author: string;
+  body: string | null;
+  created_at: string;
+  mine: boolean;
+  likes: number;
+  liked: boolean;
+  media: Media[];
+}
+
+export interface Review extends Said {
+  rating: number;
+  comments_count: number;
+  answer: { id: string; author: string; body: string | null; created_at: string; media: Media[] } | null;
+  /** None: it is about the shop itself. */
+  product: { name: string; slug: string } | null;
+}
+
+export interface BuyerComment extends Said {
+  parent_id: string | null;
+  author_kind: "Buyer" | "Shop" | "Kheengz";
+}
+
+export interface CommentThread extends BuyerComment {
+  replies_count: number;
+  replies: BuyerComment[];
+}
+
+export interface ReviewsPage {
+  summary: { average: number | null; count: number; stars: Record<string, number> };
+  data: Review[];
+  meta: PageMeta;
+}
+
+export interface CommentsPage {
+  limits: MediaLimits;
+  data: CommentThread[];
+  meta: PageMeta;
+}
+
+export interface RepliesPage {
+  data: BuyerComment[];
+  meta: PageMeta;
+}
+
+/** GET public/buyer: the details of a confirmed phone (D58). */
+export interface BuyerProfile {
+  phone: string;
+  name: string | null;
+  email: string | null;
+  /** "1998-03-01", only if they gave it. */
+  born_on: string | null;
+  birthday_sms: boolean;
 }

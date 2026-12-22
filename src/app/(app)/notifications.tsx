@@ -1,12 +1,12 @@
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Stack } from "expo-router";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { dateTime, timeAgo } from "@/lib/format";
-import { openOrder, orderOf, type Notice as NoticeItem } from "@/lib/notifications";
+import { keptPagesQuery } from "@/lib/kept";
+import { LIST_KEY, markRead, noticesPage, openOrder, orderOf, type Notice as NoticeItem } from "@/lib/notifications";
 import { useDialog } from "@/components/ui/Dialog";
-import type { Page } from "@/lib/types";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { RowSkeleton } from "@/components/ui/Skeleton";
@@ -17,31 +17,26 @@ const KIND_ICON: Record<string, IconName> = { warning: "clock", danger: "alert",
  * The bell's notices (`GET v1/notifications`), newest first, unread ones marked. Tapping one opens it to read (and
  * marks it read); going to what it is about is a button inside it ("Open the order"), never every tap
  * (bloodykheeng, 14 Dec 2026: "not always one wants to route; they may just want to view or read it"). "Mark all read"
- * clears the bell. Needs the network; offline it keeps what was last loaded and says so.
+ * clears the bell. Opens with the last page kept on the phone; offline it says so, and a notice read offline stays
+ * read and is told to Kheengz when the network is back.
  */
 export default function Notifications() {
   const p = usePalette();
   const dialog = useDialog();
   const queryClient = useQueryClient();
+  // The last page kept on the phone opens at once; Kheengz is asked behind it (src/lib/kept.ts).
   const query = useInfiniteQuery({
-    queryKey: ["notifications", "list"],
-    initialPageParam: 1,
-    queryFn: ({ pageParam }) => api<Page<NoticeItem>>("GET", "notifications", { query: { page: pageParam, per_page: 20 } }),
+    ...keptPagesQuery(LIST_KEY, noticesPage),
     getNextPageParam: (last) => (last.meta.current_page < last.meta.last_page ? last.meta.current_page + 1 : undefined),
   });
   const items = query.data?.pages.flatMap((page) => page.data) ?? [];
   const total = query.data?.pages[0]?.meta.total;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["notifications"] });
-
-  const read = useMutation({
-    mutationFn: (id: string) => api("POST", `notifications/${id}/read`),
-    onSettled: refresh,
-  });
-  const readAll = useMutation({ mutationFn: () => api("POST", "notifications/read-all"), onSettled: refresh });
   const unread = items.some((n) => !n.read_at);
 
   const view = async (item: NoticeItem) => {
-    if (!item.read_at) read.mutate(item.id);
+    // Shown read at once; sent now, or when the network is back (lib/notifications.ts).
+    if (!item.read_at) void markRead(queryClient, item.id);
     const order = orderOf(item);
     const message = `${item.body}\n\n${dateTime(item.created_at)}`;
     if (order) {
@@ -58,7 +53,7 @@ export default function Notifications() {
         options={{
           headerRight: () =>
             unread ? (
-              <Pressable onPress={() => readAll.mutate()} accessibilityRole="button" hitSlop={10}>
+              <Pressable onPress={() => void markRead(queryClient, null)} accessibilityRole="button" hitSlop={10}>
                 <Text style={{ color: p.brandText, fontWeight: "700" }}>Mark all read</Text>
               </Pressable>
             ) : null,

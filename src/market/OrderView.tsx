@@ -2,7 +2,8 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { usePalette } from "@/constants/brand";
 import { dateTime, localPhone, ugx } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
-import type { BuyerOrder, OrderPart, ShopOrderStatus } from "@/market/types";
+import { Stars } from "@/market/Stars";
+import type { BuyerOrder, OrderPart, OwnReview, ShopOrderStatus } from "@/market/types";
 
 /** What each step means to the buyer, in plain words. */
 const SAYS: Record<ShopOrderStatus, string> = {
@@ -31,7 +32,7 @@ export function StatusPill({ status }: { status: ShopOrderStatus }) {
  * An order as its buyer sees it (OrderResource): each shop's part with where it is, its items, who brings it or where
  * to collect, the steps so far, and (when allowed) cancelling it. Tracked by phone and number, the address stays out.
  */
-export function OrderView({ order, onCancel }: { order: BuyerOrder; onCancel?: (part: OrderPart) => void }) {
+export function OrderView({ order, onCancel, onRate }: { order: BuyerOrder; onCancel?: (part: OrderPart) => void; onRate?: (part: OrderPart, item?: string) => void }) {
   const p = usePalette();
   return (
     <View style={{ gap: 12 }}>
@@ -44,9 +45,12 @@ export function OrderView({ order, onCancel }: { order: BuyerOrder; onCancel?: (
           <Text style={{ color: p.text }}>{SAYS[part.status]}</Text>
           {part.status === "Placed" && part.confirm_by && <Text style={{ color: p.muted, fontSize: 13 }}>{`Confirmed by ${dateTime(part.confirm_by)}, or cancelled and you are told.`}</Text>}
           {part.items.map((i) => (
-            <View key={i.id} style={styles.row}>
+            <View key={i.id} style={{ gap: 2 }}>
+            <View style={styles.row}>
               <Text style={{ color: p.text, flex: 1 }}>{`${i.variant_label ? `${i.product_name}, ${i.variant_label}` : i.product_name} · ${Number(i.quantity)} ${Number(i.quantity) === 1 ? i.unit_name : i.unit_plural}`}</Text>
               <Text style={{ color: p.text, fontWeight: "700" }}>{ugx(i.line_total)}</Text>
+            </View>
+            {part.can_review && onRate && <Rate label="Rate it" what={i.product_name} review={i.review ?? null} onPress={() => onRate(part, i.id)} />}
             </View>
           ))}
           <View style={styles.row}>
@@ -57,6 +61,7 @@ export function OrderView({ order, onCancel }: { order: BuyerOrder; onCancel?: (
             <Text style={{ color: p.text, fontWeight: "800", flex: 1 }}>{part.paid_at ? `Total (paid by ${part.payment_method})` : `Total (${part.payment_method})`}</Text>
             <Text style={{ color: p.text, fontWeight: "800" }}>{ugx(part.total)}</Text>
           </View>
+          {part.can_review && onRate && <Rate label="Rate the shop" what={part.shop.name} review={part.review ?? null} onPress={() => onRate(part)} />}
           {part.rider && <Call label={`Rider ${part.rider.name}`} phone={part.rider.phone} />}
           {part.collect_from && <Text style={{ color: p.muted }}>{[part.collect_from.name, part.collect_from.address, part.collect_from.area, part.collect_from.opening_hours].filter(Boolean).join(" · ")}</Text>}
           <Call label={`Call ${part.shop.name}`} phone={part.shop.phone} />
@@ -81,6 +86,18 @@ export function OrderView({ order, onCancel }: { order: BuyerOrder; onCancel?: (
         {order.street !== undefined && order.delivery_area_name && <Text style={{ color: p.muted }}>{[order.street, order.delivery_area_name, order.directions].filter(Boolean).join(" · ")}</Text>}
       </View>
     </View>
+  );
+}
+
+/** Their stars once given, to change; else the way to give them. */
+function Rate({ label, what, review, onPress }: { label: string; what: string; review: OwnReview | null; onPress: () => void }) {
+  const p = usePalette();
+  if (review?.hidden_reason) return <Text style={{ color: p.muted, fontSize: 13 }}>{`Kheengz hid your review: ${review.hidden_reason}`}</Text>;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={review ? `Change your review of ${what}` : `${label}: ${what}`} hitSlop={6} style={[styles.row, { minHeight: 36 }]}>
+      {review ? <Stars value={review.rating} size={16} /> : <Icon name="star" size={18} color="#D99A1C" />}
+      <Text style={{ color: p.brandText, fontWeight: "700" }}>{review ? "Change" : label}</Text>
+    </Pressable>
   );
 }
 

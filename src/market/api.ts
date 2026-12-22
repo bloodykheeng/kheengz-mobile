@@ -1,6 +1,7 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api";
-import { buyerToken, orderKey, recall, remember, setBuyerToken } from "@/market/store";
-import type { BuyerOrder, CardPage, CategoryLink, CategoryPage, Fulfilment, Gateway, MarketHome, PayMethod, PlaceOption, Quote, ShopChoice, StoreProduct, StoreSectionPage, StoreShop } from "@/market/types";
+import { buyerToken, orderKey, recall, remember, seenAt, setBuyerToken } from "@/market/store";
+import type { BuyerOrder, CardPage, CategoryLink, CategoryPage, Fulfilment, Gateway, MarketHome, PageMeta, PayMethod, PlaceOption, Quote, ShopChoice, StoreProduct, StoreSectionPage, StoreShop } from "@/market/types";
 
 /**
  * The marketplace from the phone (D46): the same public API the website reads (`/v1/public/...`), with no sign-in.
@@ -20,40 +21,47 @@ function url(path: string, query: Query = {}): string {
   return `${BASE}/v1/public/${path}${params.size ? `?${params}` : ""}`;
 }
 
-async function request<T>(method: "GET" | "POST", path: string, options: { query?: Query; body?: unknown; number?: string } = {}): Promise<T> {
+/** The API's address and what says who is asking, for a post with files (market/feedback.ts). */
+export const apiBase = () => {
   if (!BASE) throw new ApiError("The app has no server address. Set EXPO_PUBLIC_API_URL in .env and restart Expo.", 0);
+  return BASE;
+};
+export async function buyerHeaders(number?: string): Promise<Record<string, string>> {
   const token = await buyerToken();
-  const key = options.number ? orderKey(options.number) : null;
-  let response: Response;
-  try {
-    response = await fetch(url(path, options.query), {
-      method,
-      headers: {
-        Accept: "application/json",
-        ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),
-        ...(token ? { "X-Buyer-Token": token } : {}),
-        ...(key ? { "X-Order-Key": key } : {}),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    });
-  } catch {
-    throw new ApiError("No connection. Check the phone's internet and try again.", 0);
-  }
-  const text = await response.text().catch(() => "");
+  const key = number ? orderKey(number) : null;
+  return { Accept: "application/json", ...(token ? { "X-Buyer-Token": token } : {}), ...(key ? { "X-Order-Key": key } : {}) };
+}
+
+/** The API's answer read: the JSON, or an ApiError in its own words. A phone's token it no longer takes is forgotten. */
+export async function answerOf<T>(status: number, text: string): Promise<T> {
   let json: { message?: string; errors?: Record<string, string[]> } & Record<string, unknown> = {};
   try {
     json = text ? JSON.parse(text) : {};
   } catch {
     // Not JSON: the status says enough.
   }
-  if (!response.ok) {
-    // A confirmed phone's token that stopped working is forgotten; the next step asks again.
-    if (response.status === 401 && token) await setBuyerToken(null);
+  if (status < 200 || status >= 300) {
+    if (status === 401 && (await buyerToken())) await setBuyerToken(null);
     const first = json.errors ? Object.values(json.errors)[0]?.[0] : undefined;
-    const message = response.status === 429 ? "Too many tries. Wait a minute, then try again." : (first ?? json.message ?? "Something went wrong. Try again.");
-    throw new ApiError(message, response.status, json.errors ?? {});
+    const message = status === 429 ? "Too many tries. Wait a minute, then try again." : status === 413 ? "The files are too big together. Send fewer." : (first ?? json.message ?? "Something went wrong. Try again.");
+    throw new ApiError(message, status, json.errors ?? {});
   }
   return json as T;
+}
+
+export async function request<T>(method: "GET" | "POST" | "DELETE", path: string, options: { query?: Query; body?: unknown; number?: string } = {}): Promise<T> {
+  apiBase();
+  let response: Response;
+  try {
+    response = await fetch(url(path, options.query), {
+      method,
+      headers: { ...(await buyerHeaders(options.number)), ...(options.body === undefined ? {} : { "Content-Type": "application/json" }) },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError("No connection. Check the phone's internet and try again.", 0);
+  }
+  return answerOf<T>(response.status, await response.text().catch(() => ""));
 }
 
 /** A page to look at: fresh when online (and kept), the kept copy when offline (`offline: true`). */
@@ -70,15 +78,83 @@ export async function browse<T>(path: string, query: Query = {}): Promise<{ data
   }
 }
 
+export type Browsed<T> = { data: T; offline: boolean };
+
+/**
+ * A page's query (`useQuery(market.home())`): it opens at once with the copy kept from last time, read from the phone
+ * as the screen is drawn, and asks Kheengz behind it; the screen redraws only if the answer differs. Only a page never
+ * seen on this phone waits for the network (Letshego's lesson, coding-notes flutter/offline-first-data-flow-drift.md:
+ * nothing on screen waits for the network).
+ */
+export function pageQuery<T>(path: string, query: Query = {}) {
+  const address = url(path, query);
+  let kept: { body: T; at: number } | null | undefined;
+  const read = () => (kept === undefined ? (kept = seenAt<T>(address)) : kept);
+  return {
+    queryKey: ["market", address],
+    queryFn: () => browse<T>(path, query),
+    // Read only when React Query holds nothing for this page yet (the first open since the app started).
+    initialData: (): Browsed<T> | undefined => {
+      const k = read();
+      return k ? { data: k.body, offline: false } : undefined;
+    },
+    initialDataUpdatedAt: () => read()?.at,
+  };
+}
+
+/** The same for a list read a page at a time (`useInfiniteQuery`): its first page is kept and opens at once. */
+export function pagesQuery<T extends { meta: PageMeta }>(path: string, query: Query = {}) {
+  const first = url(path, { ...query, page: 1 });
+  let kept: { body: T; at: number } | null | undefined;
+  const read = () => (kept === undefined ? (kept = seenAt<T>(first)) : kept);
+  return {
+    queryKey: ["market", url(path, query), "pages"],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }: { pageParam: number }) => browse<T>(path, { ...query, page: pageParam }),
+    getNextPageParam: (last: Browsed<T>) => (last.data.meta.current_page < last.data.meta.last_page ? last.data.meta.current_page + 1 : undefined),
+    initialData: (): InfiniteData<Browsed<T>, number> | undefined => {
+      const k = read();
+      return k ? { pages: [{ data: k.body, offline: false }], pageParams: [1] } : undefined;
+    },
+    initialDataUpdatedAt: () => read()?.at,
+  };
+}
+
+/**
+ * An answer only this buyer's phone asks for (an order, every order of their number), kept in the buyer's own file
+ * (market.db) and shown at once next time, then asked again behind it.
+ */
+export function keptAnswer<T>(key: string, fetch: () => Promise<T>) {
+  const address = `kept:${key}`;
+  let kept: { body: T; at: number } | null | undefined;
+  const read = () => (kept === undefined ? (kept = seenAt<T>(address)) : kept);
+  return {
+    query: {
+      queryKey: ["market", address],
+      queryFn: async () => {
+        const data = await fetch();
+        remember(address, data);
+        return data;
+      },
+      initialData: (): T | undefined => read()?.body,
+      initialDataUpdatedAt: () => read()?.at,
+    },
+    /** Keeps an answer the screen got another way (a payment, a cancel), so the next open shows it. */
+    keep: (data: T) => remember(address, data),
+  };
+}
+
+const enc = encodeURIComponent;
+
 export const market = {
-  home: () => browse<{ data: MarketHome }>("home"),
-  categories: () => browse<{ data: CategoryLink[] }>("categories"),
-  category: (slug: string, page = 1, sort?: string) => browse<CategoryPage>(`categories/${encodeURIComponent(slug)}/products`, { page, sort }),
-  search: (q: string, page = 1) => browse<CardPage>("search", { q, page }),
-  shop: (slug: string) => browse<{ data: StoreShop }>(`shops/${encodeURIComponent(slug)}`),
-  shopProducts: (slug: string, query: { section?: string; q?: string; page?: number; sort?: string }) =>
-    browse<CardPage & { section: StoreSectionPage | null }>(`shops/${encodeURIComponent(slug)}/products`, query),
-  product: (shop: string, product: string) => browse<{ data: StoreProduct }>(`shops/${encodeURIComponent(shop)}/products/${encodeURIComponent(product)}`),
+  home: () => pageQuery<{ data: MarketHome }>("home"),
+  categories: () => pageQuery<{ data: CategoryLink[] }>("categories"),
+  category: (slug: string, sort?: string) => pagesQuery<CategoryPage>(`categories/${enc(slug)}/products`, { sort }),
+  search: (q: string) => pagesQuery<CardPage>("search", { q }),
+  shop: (slug: string) => pageQuery<{ data: StoreShop }>(`shops/${enc(slug)}`),
+  shopProducts: (slug: string, query: { section?: string; q?: string; sort?: string } = {}) =>
+    pagesQuery<CardPage & { section: StoreSectionPage | null }>(`shops/${enc(slug)}/products`, query),
+  product: (shop: string, product: string) => pageQuery<{ data: StoreProduct }>(`shops/${enc(shop)}/products/${enc(product)}`),
 };
 
 export interface PlaceInput {

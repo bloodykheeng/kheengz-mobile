@@ -10,6 +10,7 @@ import { FormTextField } from "@/components/ui/TextField";
 import { Icon } from "@/components/ui/Icon";
 import { statusTone, usePalette, type Palette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
+import { keptQuery } from "@/lib/kept";
 import { dateTime, localPhone, ugx } from "@/lib/format";
 import type { Page, Rider, ShopOrder, ShopOrderStatus } from "@/lib/types";
 import { getOrder, outboxFor, saveOrders } from "@/db/local";
@@ -254,10 +255,10 @@ function MoveSheet({ to, order, onClose, onSend }: {
   const p = usePalette();
   const sendingOut = to === "Out for delivery";
   const vendorId = order.shop?.vendor_id;
+  // The riders kept from last time, so sending an order out offline still lists them (src/lib/kept.ts).
   const riders = useQuery({
-    queryKey: ["riders", vendorId],
+    ...keptQuery(["riders", vendorId], () => api<Page<Rider>>("GET", `vendors/${vendorId}/riders`, { query: { active: 1, per_page: 50 } })),
     enabled: sendingOut && !!vendorId,
-    queryFn: () => api<Page<Rider>>("GET", `vendors/${vendorId}/riders`, { query: { active: 1, per_page: 50 } }),
   });
   const { control, handleSubmit, setValue, reset } = useForm<MoveValues>({
     resolver: zodResolver(moveSchema(sendingOut)),
@@ -290,7 +291,7 @@ function MoveSheet({ to, order, onClose, onSend }: {
           <Text style={{ color: p.muted }}>{order.local ? "This order" : `Order ${order.reference}`}</Text>
           {sendingOut ? (
             <>
-              {riders.isError && <Notice tone="info">Saved riders need the network. Type the rider below; they are saved for next time.</Notice>}
+              {riders.isError && !riders.data && <Notice tone="info">Saved riders need the network. Type the rider below; they are saved for next time.</Notice>}
               {(riders.data?.data ?? []).map((r) => (
                 <Pressable
                   key={r.id}

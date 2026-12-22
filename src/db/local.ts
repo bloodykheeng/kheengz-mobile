@@ -14,8 +14,10 @@ let opened: SQLiteDatabase | null = null;
 /**
  * 2: the shops' products, to record a sale offline (D49). 3: each product's stock state, for the Products tab.
  * 4: each product's category and status, for its filters, and the fields the product form edits (downloaded again).
+ * 5: `kept`, Kheengz's last answer to the questions only Kheengz can answer (Home's figures, the notifications, the
+ * riders), so those screens open with it at once too (src/lib/kept.ts).
  */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 export function db(): SQLiteDatabase {
   if (opened) return opened;
@@ -63,6 +65,7 @@ export function db(): SQLiteDatabase {
         data TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS products_shop_name ON products (shop_id, name);
+      CREATE TABLE IF NOT EXISTS kept (key TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL, saved_at TEXT NOT NULL);
     `);
     if (version < 3) {
       opened.execSync("ALTER TABLE products ADD COLUMN stock_state TEXT; CREATE INDEX IF NOT EXISTS products_shop_state ON products (shop_id, stock_state, name);");
@@ -80,7 +83,30 @@ export function db(): SQLiteDatabase {
 
 /** Forget everything on this phone (sign-out, or another person signing in). */
 export function wipe(): void {
-  db().execSync("DELETE FROM shop_orders; DELETE FROM products; DELETE FROM outbox; DELETE FROM sync_state; DELETE FROM meta;");
+  db().execSync("DELETE FROM shop_orders; DELETE FROM products; DELETE FROM outbox; DELETE FROM sync_state; DELETE FROM meta; DELETE FROM kept;");
+}
+
+// ── Kheengz's last answers (src/lib/kept.ts) ─────────────────────────────
+
+/** The answer kept for a question, with when it came (ms), or null. */
+export function keptGet<T>(key: string): { data: T; at: number } | null {
+  const row = db().getFirstSync<{ body: string; saved_at: string }>("SELECT body, saved_at FROM kept WHERE key = ?", key);
+  if (!row) return null;
+  try {
+    return { data: JSON.parse(row.body) as T, at: Date.parse(row.saved_at) };
+  } catch {
+    // A copy that no longer reads is simply not there: the screen asks Kheengz.
+    return null;
+  }
+}
+
+export function keptSet(key: string, value: unknown): void {
+  db().runSync(
+    "INSERT INTO kept (key, body, saved_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET body = excluded.body, saved_at = excluded.saved_at",
+    key, JSON.stringify(value), new Date().toISOString(),
+  );
+  // Only the newest 200 answers (Home keeps one per period, and so on).
+  db().runSync("DELETE FROM kept WHERE key NOT IN (SELECT key FROM kept ORDER BY saved_at DESC LIMIT 200)");
 }
 
 export function metaGet(key: string): string | null {

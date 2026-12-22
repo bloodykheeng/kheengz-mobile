@@ -9,10 +9,12 @@ import { ugx } from "@/lib/format";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { PhotoViewer } from "@/components/PhotoViewer";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { market } from "@/market/api";
-import { addToCart } from "@/market/store";
-import type { StoreProduct, StoreVariant } from "@/market/types";
-import { OfflineLine, Price, ShopTile } from "@/market/ui";
+import { addToCart, glimpse } from "@/market/store";
+import type { ProductCard, StoreProduct, StoreVariant } from "@/market/types";
+import { StarsLine } from "@/market/Stars";
+import { OfflineLine, OpenRow, Price, ShopTile } from "@/market/ui";
 
 /** The values of the first kind still in stock (else the first), to start from. */
 function firstChoice(product: StoreProduct): string[] {
@@ -29,13 +31,17 @@ export default function Product() {
   const p = usePalette();
   const { width } = useWindowDimensions();
   const { slug, product: productSlug } = useLocalSearchParams<{ slug: string; product: string }>();
-  const query = useQuery({ queryKey: ["market", "product", slug, productSlug], queryFn: () => market.product(slug, productSlug) });
+  // A product seen before opens with its kept copy (market/api.ts); one never opened here draws the tile that was
+  // tapped (photo, name, price) at once while the rest is read.
+  const query = useQuery(market.product(slug, productSlug));
   const product = query.data?.data.data;
+  const card = glimpse<ProductCard>(`product:${slug}/${productSlug}`);
   const [chosen, setChosen] = useState<string[] | null>(null);
   const [quantity, setQuantity] = useState(1);
   const [viewing, setViewing] = useState<number | null>(null);
   const [added, setAdded] = useState(false);
 
+  if (!product && card && !query.isError) return <ProductGlimpse card={card} width={width} />;
   if (!product) {
     return (
       <View style={[styles.centre, { backgroundColor: p.background }]}>
@@ -100,6 +106,7 @@ export default function Product() {
 
         <View style={styles.body}>
           <Text style={{ color: p.text, fontSize: 21, fontWeight: "800" }}>{product.name}</Text>
+          <StarsLine rating={product.rating} count={product.reviews_count} size={15} />
           {variant ? <Price price={variant.price} was={variant.was_price} size={20} /> : <Text style={{ color: p.muted }}>This combination is not sold.</Text>}
           {variant && (
             <Text style={{ color: soldOut ? p.danger : variant.stock.state === "Few left" ? p.warningText : p.brandText, fontWeight: "700" }}>
@@ -154,6 +161,10 @@ export default function Product() {
               ))}
             </View>
           )}
+          <OpenRow title="Reviews" detail={product.reviews_count ? undefined : "None yet. Buyers rate what they bought once it is in their hands."} onPress={() => router.push({ pathname: "/shop/[slug]/reviews", params: { slug, product: productSlug } })}>
+            <StarsLine rating={product.rating} count={product.reviews_count} size={15} />
+          </OpenRow>
+          <OpenRow title="Questions and comments" detail={`Ask ${product.shop.name}, or read what others asked.`} onPress={() => router.push({ pathname: "/shop/[slug]/comments", params: { slug, product: productSlug } })} />
           <ShopTile shop={product.shop} />
         </View>
       </ScrollView>
@@ -175,6 +186,46 @@ export default function Product() {
       {viewing !== null && (
         <PhotoViewer photos={shown.map((ph) => ({ key: ph.id, uri: mediaUrl(ph.url) ?? ph.url }))} start={viewing} actions={[]} onClose={() => setViewing(null)} />
       )}
+    </View>
+  );
+}
+
+/**
+ * The product as its tile showed it, while the page is read: the photo (the tile's, already on the phone), name, price,
+ * in stock or not, with the shapes of what is coming (after 200 ms, Skeleton) and the buttons waiting.
+ */
+function ProductGlimpse({ card, width }: { card: ProductCard; width: number }) {
+  const p = usePalette();
+  return (
+    <View style={{ flex: 1, backgroundColor: p.background }}>
+      <Stack.Screen options={{ title: card.shop.name }} />
+      <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+        <View style={[styles.photo, { width, backgroundColor: card.cover ? "#fff" : p.card }]}>
+          {card.cover ? (
+            <Image source={{ uri: mediaUrl(card.cover.url) }} placeholder={{ uri: mediaUrl(card.cover.thumb_url) }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="disk" />
+          ) : (
+            <Icon name="photo" size={40} color={p.muted} />
+          )}
+        </View>
+        <View style={styles.body}>
+          <Text style={{ color: p.text, fontSize: 21, fontWeight: "800" }}>{card.name}</Text>
+          <StarsLine rating={card.rating} count={card.reviews_count} size={15} />
+          <Price price={card.price} was={card.was_price} size={20} />
+          <Text style={{ color: card.in_stock ? p.brandText : p.danger, fontWeight: "700" }}>{card.in_stock ? "In stock" : "Sold out"}</Text>
+          <Skeleton width="45%" height={16} />
+          <View style={styles.chips}>
+            <Skeleton width={72} height={40} radius={999} />
+            <Skeleton width={72} height={40} radius={999} />
+            <Skeleton width={72} height={40} radius={999} />
+          </View>
+          <Skeleton width="90%" />
+          <Skeleton width="70%" />
+        </View>
+      </ScrollView>
+      <View style={[styles.footer, { backgroundColor: p.card, borderColor: p.border }]}>
+        <View style={styles.half}><Button variant="secondary" icon="cart" label="Add to cart" disabled onPress={() => undefined} /></View>
+        <View style={styles.half}><Button label="Buy now" disabled onPress={() => undefined} /></View>
+      </View>
     </View>
   );
 }

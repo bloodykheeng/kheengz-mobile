@@ -13,7 +13,8 @@ import { Heading, OfflineLine, ProductGrid, ShopTile } from "@/market/ui";
  */
 export default function MarketHome() {
   const p = usePalette();
-  const home = useQuery({ queryKey: ["market", "home"], queryFn: market.home });
+  // The home kept from last time opens at once; Kheengz is asked behind it (market/api.ts pageQuery).
+  const home = useQuery(market.home());
   const data = home.data?.data.data;
 
   const header = (
@@ -35,7 +36,7 @@ export default function MarketHome() {
         {home.isPending
           ? [0, 1, 2, 3].map((i) => <Skeleton key={i} width={110} height={40} radius={999} />)
           : (data?.categories ?? []).map((c) => (
-              <Pressable key={c.slug} onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: c.slug } })} accessibilityRole="button" style={[styles.chip, { backgroundColor: p.card, borderColor: p.border }]}>
+              <Pressable key={c.slug} onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: c.slug, name: c.name } })} accessibilityRole="button" style={[styles.chip, { backgroundColor: p.card, borderColor: p.border }]}>
                 <Text style={{ color: p.text, fontWeight: "700" }}>{c.name}</Text>
               </Pressable>
             ))}

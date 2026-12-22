@@ -11,29 +11,25 @@ import { OfflineLine, ProductGrid } from "@/market/ui";
  */
 export default function Category() {
   const p = usePalette();
-  const { slug } = useLocalSearchParams<{ slug: string }>();
-  const page = useInfiniteQuery({
-    queryKey: ["market", "category", slug],
-    queryFn: ({ pageParam }) => market.category(slug, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.data.meta.current_page < last.data.meta.last_page ? last.data.meta.current_page + 1 : undefined),
-  });
+  // `name`: what the chip tapped already said, for the title before the page is read.
+  const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
+  const page = useInfiniteQuery(market.category(slug));
   const pages = page.data?.pages ?? [];
   const category = pages[0]?.data.category;
-  const go = (to: string) => router.push({ pathname: "/category/[slug]", params: { slug: to } });
+  const go = (to: string, toName: string) => router.push({ pathname: "/category/[slug]", params: { slug: to, name: toName } });
 
   const header = (
     <View style={{ gap: 10, marginBottom: 4 }}>
       <OfflineLine offline={pages.some((pg) => pg.offline)} />
       {category?.parent && (
-        <Pressable onPress={() => go(category.parent!.slug)} accessibilityRole="button" hitSlop={6}>
+        <Pressable onPress={() => go(category.parent!.slug, category.parent!.name)} accessibilityRole="button" hitSlop={6}>
           <Text style={{ color: p.brandText, fontWeight: "700" }}>{`‹ ${category.parent.name}`}</Text>
         </Pressable>
       )}
       {category && category.children.length > 0 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {category.children.map((c) => (
-            <Pressable key={c.slug} onPress={() => go(c.slug)} accessibilityRole="button" style={[styles.chip, { backgroundColor: p.card, borderColor: p.border }]}>
+            <Pressable key={c.slug} onPress={() => go(c.slug, c.name)} accessibilityRole="button" style={[styles.chip, { backgroundColor: p.card, borderColor: p.border }]}>
               <Text style={{ color: p.text, fontWeight: "700" }}>{c.name}</Text>
             </Pressable>
           ))}
@@ -44,7 +40,7 @@ export default function Category() {
 
   return (
     <>
-      <Stack.Screen options={{ title: category?.name ?? "Category" }} />
+      <Stack.Screen options={{ title: category?.name ?? name ?? "Category" }} />
       <ProductGrid
         products={pages.flatMap((pg) => pg.data.data)}
         meta={pages.at(-1)?.data.meta}

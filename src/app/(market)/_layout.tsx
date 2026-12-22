@@ -23,6 +23,10 @@ export default function MarketLayout() {
       <Stack.Screen name="shop/[slug]/index" options={{ title: "Shop" }} />
       <Stack.Screen name="shop/[slug]/section/[section]" options={{ title: "Section" }} />
       <Stack.Screen name="shop/[slug]/product/[product]" options={{ title: "Product" }} />
+      <Stack.Screen name="shop/[slug]/reviews" options={{ title: "Reviews" }} />
+      <Stack.Screen name="shop/[slug]/comments" options={{ title: "Comments" }} />
+      <Stack.Screen name="rate" options={{ title: "Rate it" }} />
+      <Stack.Screen name="details" options={{ title: "My details" }} />
       <Stack.Screen name="checkout" options={{ title: "Checkout" }} />
       <Stack.Screen name="order/[number]" options={{ title: "Order" }} />
       <Stack.Screen name="track" options={{ title: "Track an order" }} />

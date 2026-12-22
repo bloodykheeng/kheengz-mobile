@@ -72,13 +72,32 @@ export function remember(url: string, body: unknown): void {
 }
 
 export function recall<T>(url: string): T | null {
-  const row = db().getFirstSync<{ body: string }>("SELECT body FROM seen WHERE url = ?", [url]);
+  return seenAt<T>(url)?.body ?? null;
+}
+
+/** A page kept from last time with when it came (ms), so a screen opens with it at once (market/api.ts `pageQuery`). */
+export function seenAt<T>(url: string): { body: T; at: number } | null {
+  const row = db().getFirstSync<{ body: string; saved_at: string }>("SELECT body, saved_at FROM seen WHERE url = ?", [url]);
   if (!row) return null;
   try {
-    return JSON.parse(row.body) as T;
+    return { body: JSON.parse(row.body) as T, at: Date.parse(row.saved_at) };
   } catch {
     return null;
   }
+}
+
+// ── What a tapped tile already showed, handed to the page it opens (its first frame is not empty) ──
+
+const glimpses = new Map<string, unknown>();
+
+export function setGlimpse(key: string, value: unknown): void {
+  glimpses.set(key, value);
+  // A handful is enough: only the page being opened reads it.
+  if (glimpses.size > 50) glimpses.delete(glimpses.keys().next().value as string);
+}
+
+export function glimpse<T>(key: string): T | null {
+  return (glimpses.get(key) as T | undefined) ?? null;
 }
 
 // ── The cart ─────────────────────────────────────────────────────────────────
@@ -158,5 +177,16 @@ export const buyerToken = () => SecureStore.getItemAsync(TOKEN_KEY);
 export async function setBuyerToken(token: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  setBuyerConfirmed(!!token);
+}
+
+/**
+ * Whether a phone is confirmed, read at once (the token itself is in the secure store, which answers only later): the
+ * Orders tab draws the right half in its first frame, not the "confirm your number" form for a moment first.
+ */
+export const buyerConfirmed = () => kvGet<boolean>("buyer-confirmed", false);
+export function setBuyerConfirmed(confirmed: boolean): void {
+  if (buyerConfirmed() === confirmed) return;
+  kvSet("buyer-confirmed", confirmed);
   changed();
 }

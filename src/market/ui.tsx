@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
@@ -7,6 +7,8 @@ import { ugx } from "@/lib/format";
 import { mediaUrl } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { StarsLine } from "@/market/Stars";
+import { setGlimpse } from "@/market/store";
 import type { PageMeta, ProductCard, ShopCard } from "@/market/types";
 
 /**
@@ -31,7 +33,11 @@ export function ProductTile({ product, width, showShop = true }: { product: Prod
   const p = usePalette();
   return (
     <Pressable
-      onPress={() => router.push(productHref(product.shop.slug, product.slug))}
+      onPress={() => {
+        // The product page draws this at once while it reads the rest (its first frame is never empty).
+        setGlimpse(`product:${product.shop.slug}/${product.slug}`, product);
+        router.push(productHref(product.shop.slug, product.slug));
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${product.name}, ${ugx(product.price)}${product.in_stock ? "" : ", sold out"}${showShop ? `, from ${product.shop.name}` : ""}`}
       style={({ pressed }) => [styles.tile, { width, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}
@@ -50,6 +56,7 @@ export function ProductTile({ product, width, showShop = true }: { product: Prod
       </View>
       <View style={{ padding: 10, gap: 4 }}>
         <Text style={{ color: p.text, fontWeight: "600", fontSize: 14 }} numberOfLines={2}>{product.name}</Text>
+        <StarsLine rating={product.rating} count={product.reviews_count} />
         <Price price={product.price} was={product.was_price} size={14} />
         {showShop && <Text style={{ color: p.muted, fontSize: 12 }} numberOfLines={1}>{product.shop.name}</Text>}
       </View>
@@ -86,6 +93,9 @@ export function ProductGrid({ products, meta, onMore, header, loading, empty, sh
       renderItem={({ item }) => <ProductTile product={item} width={tile} showShop={showShop} />}
       onEndReachedThreshold={0.5}
       onEndReached={() => meta && meta.current_page < meta.last_page && onMore?.()}
+      // A search's keyboard goes when the list is scrolled or a tile tapped, not over the page it opens.
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       refreshing={refreshing}
       onRefresh={onRefresh}
       ListEmptyComponent={
@@ -108,7 +118,10 @@ export function ShopTile({ shop }: { shop: ShopCard }) {
   const p = usePalette();
   return (
     <Pressable
-      onPress={() => router.push(shopHref(shop.slug))}
+      onPress={() => {
+        setGlimpse(`shop:${shop.slug}`, shop);
+        router.push(shopHref(shop.slug));
+      }}
       accessibilityRole="button"
       accessibilityLabel={`${shop.name}, ${shop.address}`}
       style={({ pressed }) => [styles.shop, { backgroundColor: p.card, borderColor: p.border, borderTopColor: shop.look.primary, opacity: pressed ? 0.85 : 1 }]}
@@ -138,6 +151,30 @@ export function OfflineLine({ offline }: { offline: boolean }) {
       <Icon name="offline" size={16} color={p.muted} />
       <Text style={{ color: p.muted, fontSize: 13, flex: 1 }}>No network: this is what you saw last time. Buying needs the network.</Text>
     </View>
+  );
+}
+
+/** A form's shape while its details are read. */
+export function FormSkeletonLine() {
+  return (
+    <View style={{ gap: 18 }}>
+      {[0, 1, 2].map((i) => <Skeleton key={i} height={50} radius={12} />)}
+    </View>
+  );
+}
+
+/** A row that opens a page: what buyers say, with the stars or how many. */
+export function OpenRow({ title, detail, onPress, children }: { title: string; detail?: string; onPress: () => void; children?: ReactNode }) {
+  const p = usePalette();
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={detail ? `${title}, ${detail}` : title} style={({ pressed }) => [styles.shop, { borderTopWidth: 1, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={{ color: p.text, fontWeight: "700", fontSize: 15 }}>{title}</Text>
+        {children}
+        {detail ? <Text style={{ color: p.muted, fontSize: 13 }} numberOfLines={2}>{detail}</Text> : null}
+      </View>
+      <Icon name="chevronRight" size={20} color={p.muted} />
+    </Pressable>
   );
 }
 

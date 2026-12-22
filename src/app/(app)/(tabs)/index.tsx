@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { api, ApiError } from "@/lib/api";
+import { keptQuery } from "@/lib/kept";
 import { dateTime, ugx } from "@/lib/format";
 import { PERIODS, periodRange, rangeLabel, type PeriodKey } from "@/lib/period";
 import type { AttentionKey, Compared, Overview } from "@/lib/types";
@@ -43,9 +44,10 @@ export default function Home() {
   const [period, setPeriod] = useState<PeriodKey>("today");
   const range = periodRange(period);
 
+  // Opens with the last figures this phone was given for the period (no skeleton after the first time), asked again
+  // behind them (src/lib/kept.ts).
   const query = useQuery({
-    queryKey: ["overview", range.from, range.to],
-    queryFn: () => api<{ data: Overview }>("GET", "dashboard/overview", { query: range }).then((r) => r.data),
+    ...keptQuery(["overview", range.from, range.to], () => api<{ data: Overview }>("GET", "dashboard/overview", { query: range }).then((r) => r.data)),
     refetchInterval: 120_000,
   });
   const data = query.data;

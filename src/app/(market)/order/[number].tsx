@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { ugx } from "@/lib/format";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { useDialog } from "@/components/ui/Dialog";
-import { buying } from "@/market/api";
+import { buying, keptAnswer } from "@/market/api";
 import { OrderView } from "@/market/OrderView";
+import { OfflineLine } from "@/market/ui";
 import type { BuyerOrder, OrderPart } from "@/market/types";
 
 /**
@@ -24,14 +25,19 @@ export default function Order() {
   const [payPhone, setPayPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The order as last seen on this phone opens at once (market/api.ts keptAnswer); Kheengz is asked behind it.
+  const { query: asked, keep } = keptAnswer(`order:${number}`, () => buying.show(number));
   const order = useQuery({
-    queryKey: ["buyer-order", number],
-    queryFn: () => buying.show(number),
+    ...asked,
     retry: false,
     refetchInterval: (q) => (q.state.data?.payment?.status === "Pending" && (q.state.data?.to_pay_online ?? 0) > 0 ? 3_000 : q.state.data?.status === "In progress" || q.state.data?.status === "Awaiting payment" ? 30_000 : false),
   });
   const data = order.data;
-  const set = (next: BuyerOrder) => client.setQueryData(["buyer-order", number], next);
+  const offline = order.isError && order.error instanceof ApiError && order.error.offline;
+  const set = (next: BuyerOrder) => {
+    client.setQueryData(asked.queryKey, next);
+    keep(next);
+  };
 
   const run = async (work: () => Promise<BuyerOrder>) => {
     setBusy(true);
@@ -68,6 +74,7 @@ export default function Order() {
   return (
     <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 12, gap: 12 }} >
       <Stack.Screen options={{ title: `Order ${data.number}` }} />
+      <OfflineLine offline={offline} />
       {placed === "1" && !waiting && (
         <View style={[styles.hero, { backgroundColor: p.brand }]}>
           <Text style={{ color: p.onBrand, fontWeight: "700" }}>Order placed</Text>
@@ -101,7 +108,7 @@ export default function Order() {
       )}
       {error && <Text style={{ color: p.danger }}>{error}</Text>}
 
-      <OrderView order={data} onCancel={(part) => void cancel(part)} />
+      <OrderView order={data} onCancel={(part) => void cancel(part)} onRate={(part, item) => router.push({ pathname: "/rate", params: { number, part: String(part.sequence), ...(item ? { item } : {}) } })} />
     </ScrollView>
   );
 }

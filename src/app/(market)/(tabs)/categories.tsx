@@ -10,7 +10,7 @@ import { OfflineLine } from "@/market/ui";
 /** Kheengz's top categories with how many products each holds; each opens its products and the categories inside it. */
 export default function Categories() {
   const p = usePalette();
-  const list = useQuery({ queryKey: ["market", "categories"], queryFn: market.categories });
+  const list = useQuery(market.categories());
   const rows = list.data?.data.data ?? [];
 
   return (
@@ -30,7 +30,7 @@ export default function Categories() {
       }
       renderItem={({ item }) => (
         <Pressable
-          onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: item.slug } })}
+          onPress={() => router.push({ pathname: "/category/[slug]", params: { slug: item.slug, name: item.name } })}
           accessibilityRole="button"
           accessibilityLabel={`${item.name}, ${item.products_count} products`}
           style={({ pressed }) => [styles.row, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}

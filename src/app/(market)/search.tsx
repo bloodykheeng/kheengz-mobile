@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 import { market } from "@/market/api";
@@ -16,14 +16,10 @@ export default function Search() {
     return () => clearTimeout(t);
   }, [typed]);
 
-  const results = useInfiniteQuery({
-    queryKey: ["market", "search", q],
-    queryFn: ({ pageParam }) => market.search(q, pageParam),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.data.meta.current_page < last.data.meta.last_page ? last.data.meta.current_page + 1 : undefined),
-    enabled: q.length >= 2,
-  });
-  const pages = results.data?.pages ?? [];
+  // A word searched before opens with its kept results; while a new word is asked for, the last results stay on screen
+  // rather than a grey flash between letters.
+  const results = useInfiniteQuery({ ...market.search(q), enabled: q.length >= 2, placeholderData: keepPreviousData });
+  const pages = q.length >= 2 ? (results.data?.pages ?? []) : [];
   const products = pages.flatMap((pg) => pg.data.data);
 
   return (

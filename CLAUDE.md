@@ -27,6 +27,14 @@ Read first, in this order:
 - **Sync is quiet, as in WhatsApp** (D50; bloodykheeng, 15 Dec 2026: "it doesn't put sync everywhere, things just happen
   smoothly"): no sync bar or Sync button; work not sent carries a small clock on its own item (`Pending`); `SyncLine`
   shows only "Waiting for network" or "1 change was not accepted · See why". Lists and pages refresh on pull down.
+- **Every screen opens complete, like a WhatsApp chat** (bloodykheeng, 21 Dec 2026, after Letshego's lesson: coding-notes
+  `flutter/offline-first-data-flow-drift.md`). Nothing on screen waits for the network: the shop's records are read from
+  `kheengz.db` while the screen is drawn (`useLocalRead`); what only Kheengz answers opens with its last answer kept on
+  the phone and is asked again behind it (`keptQuery` / `keptPagesQuery` in `src/lib/kept.ts`; the marketplace's
+  `market.*` and `keptAnswer` in `src/market/api.ts`); a tapped tile hands what it showed to the page it opens
+  (`setGlimpse`). A skeleton is only for a real wait and appears after 200 ms (`Skeleton.tsx`); a count not read yet is
+  drawn as nothing, never 0; a change made offline to something Kheengz owns keeps an unsent mark until sent
+  (`lib/notifications.ts`). Never a `useEffect` that reads after the first frame, never a fetch in front of a screen.
 - **Words a shop owner uses** ("24 free sounds unprofessional"): Available, On hand, Reserved; In stock, Low stock, Out
   of stock; Draft, On sale, Hidden. Leaving a form with changes not saved asks first (`usePreventRemove`).
 - **One app, the marketplace first** (D46, D47): `src/app/(market)/` for everyone (no account, no code to buy: name and

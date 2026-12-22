@@ -6,6 +6,9 @@ import { usePalette } from "@/constants/brand";
 import { mediaUrl } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { market } from "@/market/api";
+import { glimpse } from "@/market/store";
+import type { ShopCard } from "@/market/types";
+import { StarsLine } from "@/market/Stars";
 import { OfflineLine, ProductGrid } from "@/market/ui";
 
 /**
@@ -15,34 +18,32 @@ import { OfflineLine, ProductGrid } from "@/market/ui";
 export default function Shop() {
   const p = usePalette();
   const { slug } = useLocalSearchParams<{ slug: string }>();
-  const shop = useQuery({ queryKey: ["market", "shop", slug], queryFn: () => market.shop(slug) });
-  const products = useInfiniteQuery({
-    queryKey: ["market", "shop-products", slug],
-    queryFn: ({ pageParam }) => market.shopProducts(slug, { page: pageParam }),
-    initialPageParam: 1,
-    getNextPageParam: (last) => (last.data.meta.current_page < last.data.meta.last_page ? last.data.meta.current_page + 1 : undefined),
-  });
+  // Kept copies open at once (market/api.ts); a shop never opened here draws its name, colour and logo from the tile
+  // that was tapped, so the first frame is never an empty "?" (setGlimpse in market/ui.tsx).
+  const shop = useQuery(market.shop(slug));
+  const products = useInfiniteQuery(market.shopProducts(slug));
   const s = shop.data?.data.data;
+  const card: ShopCard | null = s ?? glimpse<ShopCard>(`shop:${slug}`);
   const pages = products.data?.pages ?? [];
   const where = s?.locations.find((l) => l.is_default) ?? s?.locations[0];
-  const color = s?.look.primary ?? p.brand;
+  const color = card?.look.primary ?? p.brand;
 
   const header = (
     <View style={{ gap: 12, marginBottom: 4 }}>
       <OfflineLine offline={!!shop.data?.offline} />
       <View style={[styles.hero, { backgroundColor: color }]}>
-        {s?.look.banner_url && <Image source={{ uri: mediaUrl(s.look.banner_url) }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} contentFit="cover" />}
+        {card?.look.banner_url && <Image source={{ uri: mediaUrl(card.look.banner_url) }} style={[StyleSheet.absoluteFill, { opacity: 0.35 }]} contentFit="cover" />}
         <View style={styles.heroRow}>
           <View style={styles.logo}>
-            {s?.look.logo_url ? (
-              <Image source={{ uri: mediaUrl(s.look.logo_url) }} style={StyleSheet.absoluteFill} contentFit="contain" />
+            {card?.look.logo_url ? (
+              <Image source={{ uri: mediaUrl(card.look.logo_url) }} style={StyleSheet.absoluteFill} contentFit="contain" />
             ) : (
-              <Text style={{ color, fontWeight: "800", fontSize: 22 }}>{(s?.name ?? "?").slice(0, 1).toUpperCase()}</Text>
+              <Text style={{ color, fontWeight: "800", fontSize: 22 }}>{(card?.name ?? " ").slice(0, 1).toUpperCase()}</Text>
             )}
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ color: "#fff", fontSize: 20, fontWeight: "800" }}>{s?.name ?? " "}</Text>
-            {s?.look.tagline ? <Text style={{ color: "rgba(255,255,255,0.9)" }}>{s.look.tagline}</Text> : null}
+            <Text style={{ color: "#fff", fontSize: 20, fontWeight: "800" }}>{card?.name ?? " "}</Text>
+            {card?.look.tagline ? <Text style={{ color: "rgba(255,255,255,0.9)" }}>{card.look.tagline}</Text> : null}
           </View>
         </View>
       </View>
@@ -53,10 +54,19 @@ export default function Shop() {
         </View>
       )}
       {s?.description ? <Text style={{ color: p.text }}>{s.description}</Text> : null}
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {([["reviews", "Reviews"], ["comments", "Comments"]] as const).map(([page, label]) => (
+          <Pressable key={page} onPress={() => router.push({ pathname: page === "reviews" ? "/shop/[slug]/reviews" : "/shop/[slug]/comments", params: { slug } })} accessibilityRole="button" accessibilityLabel={`${label} of ${card?.name ?? "this shop"}`}
+            style={({ pressed }) => [styles.chip, { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
+            <Text style={{ color: p.text, fontWeight: "700" }}>{label}</Text>
+            {page === "reviews" && <StarsLine rating={s?.rating} count={s?.reviews_count} />}
+          </Pressable>
+        ))}
+      </View>
       {(s?.sections ?? []).some((x) => !x.parent_slug) && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {(s?.sections ?? []).filter((x) => !x.parent_slug).map((x) => (
-            <Pressable key={x.slug} onPress={() => router.push({ pathname: "/shop/[slug]/section/[section]", params: { slug, section: x.slug } })} accessibilityRole="button"
+            <Pressable key={x.slug} onPress={() => router.push({ pathname: "/shop/[slug]/section/[section]", params: { slug, section: x.slug, name: x.name } })} accessibilityRole="button"
               style={[styles.chip, { backgroundColor: p.card, borderColor: color }]}>
               <Text style={{ color: p.text, fontWeight: "700" }}>{x.name}</Text>
             </Pressable>
@@ -68,7 +78,7 @@ export default function Shop() {
 
   return (
     <>
-      <Stack.Screen options={{ title: s?.name ?? "Shop", headerTintColor: color }} />
+      <Stack.Screen options={{ title: card?.name ?? "Shop", headerTintColor: color }} />
       <ProductGrid
         products={pages.flatMap((pg) => pg.data.data)}
         meta={pages.at(-1)?.data.meta}
