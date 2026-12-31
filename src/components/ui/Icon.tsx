@@ -50,6 +50,15 @@ const ICONS = {
   categories: { ios: "square.grid.2x2", android: "category" },
   receipt: { ios: "doc.text", android: "receipt_long" },
   minus: { ios: "minus", android: "remove" },
+  chat: { ios: "bubble.left.and.bubble.right", android: "forum" },
+  send: { ios: "paperplane.fill", android: "send" },
+  mic: { ios: "mic.fill", android: "mic" },
+  attach: { ios: "paperclip", android: "attach_file" },
+  play: { ios: "play.fill", android: "play_arrow" },
+  pause: { ios: "pause.fill", android: "pause" },
+  help: { ios: "questionmark.circle", android: "support_agent" },
+  tick: { ios: "checkmark", android: "check" },
+  ticks: { ios: "checkmark.circle.fill", android: "done_all" },
 } as const;
 
 export type IconName = keyof typeof ICONS;

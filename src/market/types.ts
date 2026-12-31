@@ -120,7 +120,25 @@ export interface CategoryLink {
   products_count: number;
 }
 
+/** App\Http\Controllers\Api\V1\StorefrontController::SORTS, as the website words them. */
+export const SORTS = [
+  { value: "newest", label: "Newest" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "name", label: "Name" },
+] as const;
+export type Sort = (typeof SORTS)[number]["value"];
+
+/** A filter a category offers, each choice with how many products have it. */
+export interface Facet {
+  id: string;
+  name: string;
+  choices: { id: string; value: string; count: number; chosen: boolean }[];
+}
+
 export interface CategoryPage extends CardPage {
+  /** Absent in a copy kept before filters came. */
+  facets?: Facet[];
   category: { name: string; slug: string; path: string; parent: SectionLink | null; children: SectionLink[] };
 }
 
@@ -203,6 +221,8 @@ export interface PlaceOption {
 export type ShopOrderStatus = "Awaiting payment" | "Placed" | "Confirmed" | "Packed" | "Out for delivery" | "Ready for collection" | "Delivered" | "Collected" | "Cancelled" | "Returned";
 
 export interface OrderPart {
+  /** Only for whoever placed it: what a message about it names (D62). */
+  id?: string;
   sequence: number;
   reference: string;
   shop: { name: string; slug: string; phone: string; primary: string };

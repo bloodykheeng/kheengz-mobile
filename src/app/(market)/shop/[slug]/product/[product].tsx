@@ -161,6 +161,7 @@ export default function Product() {
               ))}
             </View>
           )}
+          <OpenRow title={`Chat with ${product.shop.name}`} detail="Only you and the shop see it." onPress={() => router.push({ pathname: "/chat", params: { shop: slug, name: product.shop.name, kind: "product", about: product.id, label: product.name } })} />
           <OpenRow title="Reviews" detail={product.reviews_count ? undefined : "None yet. Buyers rate what they bought once it is in their hands."} onPress={() => router.push({ pathname: "/shop/[slug]/reviews", params: { slug, product: productSlug } })}>
             <StarsLine rating={product.rating} count={product.reviews_count} size={15} />
           </OpenRow>

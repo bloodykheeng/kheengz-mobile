@@ -5,6 +5,7 @@ import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 import { BrandTitle } from "@/components/HeaderTitles";
+import { BuyerChatButton } from "@/chat/ChatButton";
 import { cartCount, lastSide, useMarketRead } from "@/market/store";
 
 /**
@@ -38,7 +39,7 @@ export default function MarketTabs() {
         sceneStyle: { backgroundColor: p.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: () => <BrandTitle />, headerTitleAlign: "left", tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: () => <BrandTitle />, headerTitleAlign: "left", headerRight: () => <BuyerChatButton />, tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
       <Tabs.Screen name="categories" options={{ title: "Categories", tabBarIcon: ({ color }) => <Icon name="categories" size={24} color={color} /> }} />
       <Tabs.Screen
         name="cart"

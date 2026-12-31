@@ -29,6 +29,8 @@ export default function MarketLayout() {
       <Stack.Screen name="details" options={{ title: "My details" }} />
       <Stack.Screen name="checkout" options={{ title: "Checkout" }} />
       <Stack.Screen name="order/[number]" options={{ title: "Order" }} />
+      <Stack.Screen name="messages" options={{ title: "Messages" }} />
+      <Stack.Screen name="chat" options={{ title: "Chat" }} />
       <Stack.Screen name="track" options={{ title: "Track an order" }} />
     </Stack>
   );

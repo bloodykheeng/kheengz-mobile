@@ -122,6 +122,11 @@ export function orderOf(notice: Notice): string | null {
   return notice.link?.match(/^\/dashboard\/orders\/([0-9a-z]{26})/i)?.[1]?.toLowerCase() ?? null;
 }
 
+/** The chat a notice is about ("/dashboard/messages?chat=<id>"); null otherwise. */
+export function chatOf(notice: Notice): string | null {
+  return notice.link?.match(/^\/dashboard\/messages\?chat=([0-9a-z]{26})/i)?.[1]?.toLowerCase() ?? null;
+}
+
 export function openOrder(id: string): void {
   router.push({ pathname: "/orders/[id]", params: { id } });
 }

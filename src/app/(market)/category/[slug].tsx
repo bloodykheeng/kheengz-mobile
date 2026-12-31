@@ -1,19 +1,25 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { market } from "@/market/api";
+import { ListControls, NONE, type Chosen } from "@/market/ListControls";
+import type { Sort } from "@/market/types";
 import { OfflineLine, ProductGrid } from "@/market/ui";
 
 /**
  * A category's products from every shop, with the categories inside it as chips and the one above to go back up, as on
- * the website; more as the list scrolls.
+ * the website, sorted and filtered as there; more as the list scrolls.
  */
 export default function Category() {
   const p = usePalette();
   // `name`: what the chip tapped already said, for the title before the page is read.
   const { slug, name } = useLocalSearchParams<{ slug: string; name?: string }>();
-  const page = useInfiniteQuery(market.category(slug));
+  const [sort, setSort] = useState<Sort>("newest");
+  const [chosen, setChosen] = useState<Chosen>(NONE);
+  // The last products stay on screen while the next order or filter is asked for.
+  const page = useInfiniteQuery({ ...market.category(slug, sort, chosen), placeholderData: keepPreviousData });
   const pages = page.data?.pages ?? [];
   const category = pages[0]?.data.category;
   const go = (to: string, toName: string) => router.push({ pathname: "/category/[slug]", params: { slug: to, name: toName } });
@@ -35,6 +41,7 @@ export default function Category() {
           ))}
         </ScrollView>
       )}
+      {pages[0] && <ListControls sort={sort} onSort={setSort} facets={pages[0].data.facets} chosen={chosen} onChosen={setChosen} />}
     </View>
   );
 
@@ -47,9 +54,9 @@ export default function Category() {
         onMore={() => void page.fetchNextPage()}
         loading={page.isPending}
         header={header}
-        refreshing={page.isRefetching}
+        refreshing={page.isRefetching && !page.isFetchingNextPage}
         onRefresh={() => void page.refetch()}
-        empty={page.isError ? (page.error instanceof Error ? page.error.message : "This category did not load.") : "No products here yet."}
+        empty={page.isError ? (page.error instanceof Error ? page.error.message : "This category did not load.") : Object.keys(chosen).length ? "No product has all of these. Take a filter off." : "No products here yet."}
       />
     </>
   );

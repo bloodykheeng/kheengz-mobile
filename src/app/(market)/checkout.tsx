@@ -11,7 +11,7 @@ import { isValidPhone, toPhoneDigits } from "@/lib/validation";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { buying } from "@/market/api";
-import { buyerDetails, cart, rememberOrder, removeFromCart, saveBuyerDetails } from "@/market/store";
+import { buyerDetails, cart, forgetPlace, rememberOrder, removeFromCart, saveBuyerDetails, savedPlaces, savePlace, useMarketRead } from "@/market/store";
 import type { Fulfilment, Gateway, PayMethod, QuoteShop, ShopChoice } from "@/market/types";
 
 /** How a way to pay reads to the buyer, as on the website. */
@@ -44,6 +44,7 @@ export default function Checkout() {
   const [street, setStreet] = useState(saved?.street ?? "");
   const [directions, setDirections] = useState(saved?.directions ?? "");
   const [note, setNote] = useState("");
+  const places = useMarketRead("places", savedPlaces);
   const [choices, setChoices] = useState<Record<string, ShopChoice>>({});
   const [gateway, setGateway] = useState<Gateway | null>(null);
   const [payPhone, setPayPhone] = useState("");
@@ -97,6 +98,7 @@ export default function Checkout() {
       // This phone keeps the order's key (D47) and the buyer's details for next time; the cart lines leave.
       rememberOrder({ number: placed.data.number, key: checkoutId, placed_at: new Date().toISOString(), total: placed.data.total, shops: placed.data.parts.map((x) => x.shop.name).join(", ") });
       saveBuyerDetails({ name: name.trim(), phone, email: email.trim(), area, street: street.trim(), directions: directions.trim() });
+      if (delivering && area) savePlace({ area, street: street.trim(), directions: directions.trim() });
       if (fromCart) removeFromCart(lines.map((l) => l.variant_id));
       router.replace({ pathname: "/order/[number]", params: { number: placed.data.number, placed: "1" } });
     } catch (e) {
@@ -125,6 +127,22 @@ export default function Checkout() {
           </Card>
 
           <Card title="Where to?">
+            {places.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }} accessibilityRole="radiogroup" accessibilityLabel="Places you used before">
+                {places.map((pl) => {
+                  const on = area?.id === pl.area.id && street.trim().toLowerCase() === pl.street.trim().toLowerCase();
+                  return (
+                    <View key={`${pl.area.id}|${pl.street}`} style={[styles.place, { borderColor: on ? p.brand : p.border, backgroundColor: on ? p.brandSoft : p.background }]}>
+                      <Pressable onPress={() => { setArea(pl.area); setStreet(pl.street); setDirections(pl.directions); }} accessibilityRole="radio" accessibilityState={{ checked: on }} style={{ flexShrink: 1, gap: 2 }}>
+                        <Text style={{ color: p.text, fontWeight: "700" }} numberOfLines={1}>{pl.street}</Text>
+                        <Text style={{ color: p.muted, fontSize: 13 }} numberOfLines={1}>{pl.area.label}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => forgetPlace(pl)} hitSlop={12} accessibilityRole="button" accessibilityLabel={`Forget ${pl.street}`}><Icon name="x" size={14} color={p.muted} /></Pressable>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            )}
             <Pressable onPress={() => setPicking(true)} accessibilityRole="button" style={[styles.select, { borderColor: p.border, backgroundColor: p.card }]}>
               <Icon name="location" size={18} color={p.muted} />
               <Text style={{ color: area ? p.text : p.muted, flex: 1 }} numberOfLines={2}>{area?.label ?? "Choose your area"}</Text>
@@ -302,6 +320,7 @@ const styles = StyleSheet.create({
   choice: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderRadius: 12, padding: 12 },
   dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   dotIn: { width: 10, height: 10, borderRadius: 5 },
+  place: { maxWidth: 240, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
   sum: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 10 },
   footer: { borderTopWidth: 1, padding: 12, gap: 6 },
   pickerHead: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderBottomWidth: 1 },

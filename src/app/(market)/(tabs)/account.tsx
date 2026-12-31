@@ -46,6 +46,8 @@ export default function Account() {
         </>
       )}
       <Row icon="receipt" title="My orders" detail="Orders placed on this phone, and tracking." onPress={() => router.navigate("/(market)/(tabs)/orders")} />
+      <Row icon="chat" title="Messages" detail="Your chats with shops." onPress={() => router.push("/messages")} />
+      <Row icon="help" title="Help from Kheengz" detail="Write to us about an order, a shop or your money." onPress={() => router.push("/chat")} />
       <Row icon="person" title="My details" detail="Your name, email and birthday." onPress={() => router.push("/details")} />
 
       <View style={[styles.card, { backgroundColor: p.card, borderColor: p.border }]}>

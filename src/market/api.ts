@@ -1,7 +1,7 @@
 import type { InfiniteData } from "@tanstack/react-query";
 import { ApiError } from "@/lib/api";
 import { buyerToken, orderKey, recall, remember, seenAt, setBuyerToken } from "@/market/store";
-import type { BuyerOrder, CardPage, CategoryLink, CategoryPage, Fulfilment, Gateway, MarketHome, PageMeta, PayMethod, PlaceOption, Quote, ShopChoice, StoreProduct, StoreSectionPage, StoreShop } from "@/market/types";
+import type { BuyerOrder, CardPage, CategoryLink, CategoryPage, Fulfilment, Gateway, MarketHome, PageMeta, PayMethod, PlaceOption, Quote, ShopChoice, Sort, StoreProduct, StoreSectionPage, StoreShop } from "@/market/types";
 
 /**
  * The marketplace from the phone (D46): the same public API the website reads (`/v1/public/...`), with no sign-in.
@@ -146,14 +146,19 @@ export function keptAnswer<T>(key: string, fetch: () => Promise<T>) {
 
 const enc = encodeURIComponent;
 
+/** Newest is what the API gives unasked: left out, so the page kept from before sorting came is the same page. */
+const plain = (sort?: Sort) => (sort === "newest" ? undefined : sort);
+
 export const market = {
   home: () => pageQuery<{ data: MarketHome }>("home"),
   categories: () => pageQuery<{ data: CategoryLink[] }>("categories"),
-  category: (slug: string, sort?: string) => pagesQuery<CategoryPage>(`categories/${enc(slug)}/products`, { sort }),
-  search: (q: string) => pagesQuery<CardPage>("search", { q }),
+  category: (slug: string, sort?: Sort, chosen: Record<string, string[]> = {}) =>
+    pagesQuery<CategoryPage>(`categories/${enc(slug)}/products`, { sort: plain(sort), ...Object.fromEntries(Object.entries(chosen).map(([id, choices]) => [`filter[${id}]`, choices.join(",")])) }),
+  /** Every shop's products by name, or one shop's. */
+  search: (q: string, sort?: Sort, shop?: string) => pagesQuery<CardPage>(shop ? `shops/${enc(shop)}/products` : "search", { q, sort: plain(sort) }),
   shop: (slug: string) => pageQuery<{ data: StoreShop }>(`shops/${enc(slug)}`),
-  shopProducts: (slug: string, query: { section?: string; q?: string; sort?: string } = {}) =>
-    pagesQuery<CardPage & { section: StoreSectionPage | null }>(`shops/${enc(slug)}/products`, query),
+  shopProducts: (slug: string, query: { section?: string; q?: string; sort?: Sort } = {}) =>
+    pagesQuery<CardPage & { section: StoreSectionPage | null }>(`shops/${enc(slug)}/products`, { ...query, sort: plain(query.sort) }),
   product: (shop: string, product: string) => pageQuery<{ data: StoreProduct }>(`shops/${enc(shop)}/products/${enc(product)}`),
 };
 

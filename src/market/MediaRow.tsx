@@ -17,6 +17,8 @@ export function MediaRow({ media, by }: { media: Media[]; by: string }) {
   const p = usePalette();
   const [photo, setPhoto] = useState<number | null>(null);
   const [video, setVideo] = useState<Media | null>(null);
+  // "Grace A.'s photo"; in a chat, "your photo" and "their photo".
+  const whose = by === "you" ? "your" : by === "them" ? "their" : `${by}'s`;
   if (media.length === 0) return null;
   const photos = media.filter((m) => m.kind === "Photo" && m.url);
   return (
@@ -25,12 +27,13 @@ export function MediaRow({ media, by }: { media: Media[]; by: string }) {
         {media.map((m) =>
           m.status !== "Ready" || !m.url ? (
             <View key={m.id} style={[styles.tile, styles.wait, { backgroundColor: p.background, borderColor: p.border }]}>
-              <Text style={{ color: p.muted, fontSize: 11, textAlign: "center" }}>{m.status === "Failed" ? "This video could not be used" : "Your video is getting ready"}</Text>
+              <Text style={{ color: p.muted, fontSize: 11, textAlign: "center" }}>{m.status === "Failed" ? "This video could not be used" : by === "them" ? "Their video is getting ready" : "Your video is getting ready"}</Text>
             </View>
           ) : (
-            <Pressable key={m.id} onPress={() => (m.kind === "Video" ? setVideo(m) : setPhoto(photos.indexOf(m)))} accessibilityRole="imagebutton" accessibilityLabel={m.kind === "Video" ? `Play ${by}'s video` : `See ${by}'s photo full screen`}
+            <Pressable key={m.id} onPress={() => (m.kind === "Video" ? setVideo(m) : setPhoto(photos.indexOf(m)))} accessibilityRole="imagebutton" accessibilityLabel={m.kind === "Video" ? `Play ${whose} video` : `See ${whose} photo full screen`}
               style={[styles.tile, { backgroundColor: p.background }]}>
-              <Image source={{ uri: mediaUrl(m.thumb_url ?? m.url) }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
+              {/* Kept under its own name: a chat's link changes, the photo does not, and is downloaded once. */}
+              <Image source={{ uri: mediaUrl(m.thumb_url ?? m.url), cacheKey: `media-${m.id}` }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="disk" />
               {m.kind === "Video" && <Play />}
               {m.duration_seconds ? <Text style={styles.clock}>{clock(m.duration_seconds)}</Text> : null}
             </Pressable>

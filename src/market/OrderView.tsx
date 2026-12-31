@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { usePalette } from "@/constants/brand";
 import { dateTime, localPhone, ugx } from "@/lib/format";
@@ -65,6 +66,12 @@ export function OrderView({ order, onCancel, onRate }: { order: BuyerOrder; onCa
           {part.rider && <Call label={`Rider ${part.rider.name}`} phone={part.rider.phone} />}
           {part.collect_from && <Text style={{ color: p.muted }}>{[part.collect_from.name, part.collect_from.address, part.collect_from.area, part.collect_from.opening_hours].filter(Boolean).join(" · ")}</Text>}
           <Call label={`Call ${part.shop.name}`} phone={part.shop.phone} />
+          {part.id && (
+            <Pressable onPress={() => router.push({ pathname: "/chat", params: { shop: part.shop.slug, name: part.shop.name, kind: "order", about: part.id, label: `Order ${part.reference}` } })} accessibilityRole="button" style={styles.row} hitSlop={6}>
+              <Icon name="chat" size={18} color={p.brandText} />
+              <Text style={{ color: p.brandText, fontWeight: "700" }}>{`Chat with ${part.shop.name}`}</Text>
+            </Pressable>
+          )}
           {part.steps.length > 0 && (
             <View style={{ gap: 4 }}>
               {part.steps.map((s, i) => (

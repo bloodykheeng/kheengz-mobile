@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { market } from "@/market/api";
+import { ListControls } from "@/market/ListControls";
+import type { Sort } from "@/market/types";
 import { OfflineLine, ProductGrid } from "@/market/ui";
 
 /**
@@ -13,7 +16,8 @@ export default function Section() {
   const p = usePalette();
   // `name`: what the chip tapped already said, for the title before the page is read.
   const { slug, section, name } = useLocalSearchParams<{ slug: string; section: string; name?: string }>();
-  const page = useInfiniteQuery(market.shopProducts(slug, { section }));
+  const [sort, setSort] = useState<Sort>("newest");
+  const page = useInfiniteQuery({ ...market.shopProducts(slug, { section, sort }), placeholderData: keepPreviousData });
   const pages = page.data?.pages ?? [];
   const info = pages[0]?.data.section;
   const go = (to: string, toName: string) => router.push({ pathname: "/shop/[slug]/section/[section]", params: { slug, section: to, name: toName } });
@@ -41,6 +45,7 @@ export default function Section() {
           ))}
         </ScrollView>
       )}
+      {pages[0] && <ListControls sort={sort} onSort={setSort} />}
     </View>
   );
 
@@ -54,6 +59,8 @@ export default function Section() {
         loading={page.isPending}
         header={header}
         showShop={false}
+        refreshing={page.isRefetching && !page.isFetchingNextPage}
+        onRefresh={() => void page.refetch()}
         empty={page.isError ? (page.error instanceof Error ? page.error.message : "This section did not load.") : "Nothing in this section yet."}
       />
     </>

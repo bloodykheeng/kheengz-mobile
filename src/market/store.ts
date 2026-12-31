@@ -163,6 +163,24 @@ export interface BuyerDetails {
 export const buyerDetails = (): BuyerDetails | null => kvGet<BuyerDetails | null>("buyer", null);
 export const saveBuyerDetails = (details: BuyerDetails) => kvSet("buyer", details);
 
+/** Where this phone's orders were delivered, the latest first: home, work, a parent's. Typed once, tapped after. */
+export type SavedPlace = { area: { id: string; label: string }; street: string; directions: string };
+const samePlace = (a: SavedPlace, b: SavedPlace) => a.area.id === b.area.id && a.street.trim().toLowerCase() === b.street.trim().toLowerCase();
+
+export function savedPlaces(): SavedPlace[] {
+  const last = buyerDetails();
+  // Before places were kept, the last delivery's was all there was.
+  return kvGet<SavedPlace[]>("places", last?.area && last.street ? [{ area: last.area, street: last.street, directions: last.directions }] : []);
+}
+export function savePlace(place: SavedPlace): void {
+  kvSet("places", [place, ...savedPlaces().filter((x) => !samePlace(x, place))]);
+  changed();
+}
+export function forgetPlace(place: SavedPlace): void {
+  kvSet("places", savedPlaces().filter((x) => !samePlace(x, place)));
+  changed();
+}
+
 // ── Which side the app was last on (D46: it opens where you left it) ─────────
 
 export type Side = "market" | "shop";
@@ -177,8 +195,14 @@ export const buyerToken = () => SecureStore.getItemAsync(TOKEN_KEY);
 export async function setBuyerToken(token: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  // The messages belong to the number, not to whoever holds this phone next.
+  db().runSync("DELETE FROM seen WHERE url LIKE 'kept:chat%'");
+  kvSet("buyer-turn", buyerTurn() + 1);
   setBuyerConfirmed(!!token);
 }
+
+/** Goes up each time a number is confirmed or left: part of the key of what is that number's own (src/chat). */
+export const buyerTurn = () => kvGet<number>("buyer-turn", 0);
 
 /**
  * Whether a phone is confirmed, read at once (the token itself is in the secure store, which answers only later): the

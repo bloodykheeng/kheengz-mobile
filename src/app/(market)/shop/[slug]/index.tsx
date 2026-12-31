@@ -1,13 +1,15 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { mediaUrl } from "@/lib/api";
 import { Icon } from "@/components/ui/Icon";
 import { market } from "@/market/api";
 import { glimpse } from "@/market/store";
-import type { ShopCard } from "@/market/types";
+import { ListControls } from "@/market/ListControls";
+import type { ShopCard, Sort } from "@/market/types";
 import { StarsLine } from "@/market/Stars";
 import { OfflineLine, ProductGrid } from "@/market/ui";
 
@@ -21,7 +23,8 @@ export default function Shop() {
   // Kept copies open at once (market/api.ts); a shop never opened here draws its name, colour and logo from the tile
   // that was tapped, so the first frame is never an empty "?" (setGlimpse in market/ui.tsx).
   const shop = useQuery(market.shop(slug));
-  const products = useInfiniteQuery(market.shopProducts(slug));
+  const [sort, setSort] = useState<Sort>("newest");
+  const products = useInfiniteQuery({ ...market.shopProducts(slug, { sort }), placeholderData: keepPreviousData });
   const s = shop.data?.data.data;
   const card: ShopCard | null = s ?? glimpse<ShopCard>(`shop:${slug}`);
   const pages = products.data?.pages ?? [];
@@ -55,9 +58,9 @@ export default function Shop() {
       )}
       {s?.description ? <Text style={{ color: p.text }}>{s.description}</Text> : null}
       <View style={{ flexDirection: "row", gap: 8 }}>
-        {([["reviews", "Reviews"], ["comments", "Comments"]] as const).map(([page, label]) => (
-          <Pressable key={page} onPress={() => router.push({ pathname: page === "reviews" ? "/shop/[slug]/reviews" : "/shop/[slug]/comments", params: { slug } })} accessibilityRole="button" accessibilityLabel={`${label} of ${card?.name ?? "this shop"}`}
-            style={({ pressed }) => [styles.chip, { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
+        {([["chat", "Chat"], ["reviews", "Reviews"], ["comments", "Comments"]] as const).map(([page, label]) => (
+          <Pressable key={page} onPress={() => (page === "chat" ? router.push({ pathname: "/chat", params: { shop: slug, name: card?.name ?? "" } }) : router.push({ pathname: page === "reviews" ? "/shop/[slug]/reviews" : "/shop/[slug]/comments", params: { slug } }))} accessibilityRole="button" accessibilityLabel={page === "chat" ? `Chat with ${card?.name ?? "this shop"}` : `${label} of ${card?.name ?? "this shop"}`}
+            style={({ pressed }) => [styles.chip, { flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
             <Text style={{ color: p.text, fontWeight: "700" }}>{label}</Text>
             {page === "reviews" && <StarsLine rating={s?.rating} count={s?.reviews_count} />}
           </Pressable>
@@ -73,12 +76,21 @@ export default function Shop() {
           ))}
         </ScrollView>
       )}
+      {pages[0] && <ListControls sort={sort} onSort={setSort} />}
     </View>
   );
 
   return (
     <>
-      <Stack.Screen options={{ title: card?.name ?? "Shop", headerTintColor: color }} />
+      <Stack.Screen options={{
+          title: card?.name ?? "Shop",
+          headerTintColor: color,
+          headerRight: () => (
+            <Pressable onPress={() => router.push({ pathname: "/search", params: { shop: slug, name: card?.name ?? "" } })} accessibilityRole="button" accessibilityLabel={`Search ${card?.name ?? "this shop"}`} hitSlop={10}>
+              <Icon name="search" size={22} color={p.text} />
+            </Pressable>
+          ),
+        }} />
       <ProductGrid
         products={pages.flatMap((pg) => pg.data.data)}
         meta={pages.at(-1)?.data.meta}
@@ -86,7 +98,7 @@ export default function Shop() {
         loading={products.isPending}
         header={header}
         showShop={false}
-        refreshing={shop.isRefetching || products.isRefetching}
+        refreshing={shop.isRefetching || (products.isRefetching && !products.isFetchingNextPage)}
         onRefresh={() => {
           void shop.refetch();
           void products.refetch();

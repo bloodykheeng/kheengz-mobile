@@ -4,6 +4,8 @@
  * failure as an ApiError carrying the API's own words (`{ message, code, errors: { field: [...] } }`).
  */
 
+import { fetch as expoFetch } from "expo/fetch";
+import { File } from "expo-file-system";
 import { createUploadTask, FileSystemUploadType } from "expo-file-system/legacy";
 
 const BASE = (process.env.EXPO_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -111,6 +113,26 @@ export async function api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+}
+
+/** Fields and files as one form. expo/fetch reads expo-file-system's File natively (see uploadFile for why). */
+export function formOf(fields: Record<string, string | undefined>, files: { field: string; uri: string }[]): FormData {
+  const form = new FormData();
+  Object.entries(fields).forEach(([k, v]) => v && form.append(k, v));
+  files.forEach((f) => form.append(f.field, new File(f.uri) as unknown as Blob));
+  return form;
+}
+
+/** A post with several files, as the signed-in person. */
+export async function postForm<T>(path: string, form: FormData): Promise<T> {
+  if (!BASE) throw new ApiError("The app has no server address. Set EXPO_PUBLIC_API_URL in .env and restart Expo.", 0);
+  let response: Awaited<ReturnType<typeof expoFetch>>;
+  try {
+    response = await expoFetch(`${BASE}/v1/${path}`, { method: "POST", headers: { Accept: "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: form });
+  } catch {
+    throw new ApiError("No connection to Kheengz. Check the phone's internet and try again.", 0);
+  }
+  return answer<T>(response.status, await response.text().catch(() => ""));
 }
 
 /** One request and the API's answer: the JSON, or an ApiError in the API's own words (offline: status 0). */

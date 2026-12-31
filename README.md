@@ -112,6 +112,7 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | --- | --- |
 | `src/app/_layout.tsx` | The root: the session, the splash screen until the stored session is read, the marketplace `(market)` for everyone, then `Stack.Protected` (signed out: the `(auth)` screens; signed in: `(app)`) |
 | `src/app/(market)/` | The marketplace for buyers (D46): tabs Home, Categories, Cart, Orders, Account; search, a category, a shop in its look, a section, a product, checkout with no code (D47), an order, tracking. The app opens here, or on the shop side when that was last used |
+| `src/chat/` | Messages (D62), one chat screen for a buyer (`(market)/messages`, `chat`) and for a shop (`(app)/inbox`, `inbox-chat`): `sources.ts` (each side's API), `useChat.ts` (opens with what the phone kept, then asks for what is new), `unsent.ts` (what was written offline, kept and sent in order), `Voice.tsx` (expo-audio) |
 | `src/market/` | The marketplace's data: `api.ts` (the public API, a kept copy of every page for offline browsing, `X-Order-Key` / `X-Buyer-Token`), `store.ts` (`market.db`: cart, orders placed here with their keys, the buyer's details, the side last used; never wiped by a shop sign-out), `ui.tsx` (product grid and tiles, shop tile), `OrderView.tsx`, `types.ts` |
 | `src/app/(auth)/` | Sign in, Sell on Kheengz, confirm the email, forgot password |
 | `src/app/(app)/_layout.tsx` | The signed-in stack: the tabs, and inner pages (an order, notifications) over them, full screen, with Back |

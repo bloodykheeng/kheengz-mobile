@@ -87,6 +87,15 @@ export default function More() {
         <Icon name="chevronRight" size={20} color={p.muted} />
       </Pressable>
 
+      <Pressable onPress={() => router.push("/inbox")} accessibilityRole="button" style={({ pressed }) => [styles.card, styles.row, { backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
+        <Icon name="chat" size={22} color={p.brandText} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: p.text, fontSize: 16, fontWeight: "600" }}>Messages</Text>
+          <Text style={{ color: p.muted, fontSize: 13 }}>Your buyers, and help from Kheengz.</Text>
+        </View>
+        <Icon name="chevronRight" size={20} color={p.muted} />
+      </Pressable>
+
       <Pressable
         onPress={() => {
           setSide("market");

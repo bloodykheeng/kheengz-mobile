@@ -3,6 +3,7 @@ import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 import { useOrderCounts } from "@/lib/orders";
 import { Bell } from "@/components/Bell";
+import { ShopChatButton } from "@/chat/ChatButton";
 import { BrandTitle, ShopsTitle } from "@/components/HeaderTitles";
 import { RecordButton } from "@/components/RecordButton";
 
@@ -28,7 +29,7 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: p.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: () => <BrandTitle />, headerTitleAlign: "left", headerRight: () => <Bell />, tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
+      <Tabs.Screen name="index" options={{ title: "Home", headerTitle: () => <BrandTitle />, headerTitleAlign: "left", headerRight: () => <><ShopChatButton /><Bell /></>, tabBarIcon: ({ color }) => <Icon name="home" size={24} color={color} /> }} />
       <Tabs.Screen
         name="orders"
         options={{

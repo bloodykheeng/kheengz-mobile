@@ -1,11 +1,11 @@
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
 import { ApiError } from "@/lib/api";
 import { dateTime, timeAgo } from "@/lib/format";
 import { keptPagesQuery } from "@/lib/kept";
-import { LIST_KEY, markRead, noticesPage, openOrder, orderOf, type Notice as NoticeItem } from "@/lib/notifications";
+import { chatOf, LIST_KEY, markRead, noticesPage, openOrder, orderOf, type Notice as NoticeItem } from "@/lib/notifications";
 import { useDialog } from "@/components/ui/Dialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
@@ -38,9 +38,12 @@ export default function Notifications() {
     // Shown read at once; sent now, or when the network is back (lib/notifications.ts).
     if (!item.read_at) void markRead(queryClient, item.id);
     const order = orderOf(item);
+    const chat = chatOf(item);
     const message = `${item.body}\n\n${dateTime(item.created_at)}`;
     if (order) {
       if (await dialog.confirm({ title: item.title, message, confirmLabel: "Open the order", cancelLabel: "Close" })) openOrder(order);
+    } else if (chat) {
+      if (await dialog.confirm({ title: item.title, message, confirmLabel: "Open the chat", cancelLabel: "Close" })) router.push({ pathname: "/inbox-chat", params: { id: chat } });
     } else {
       await dialog.notice({ title: item.title, message, confirmLabel: "Close" });
     }

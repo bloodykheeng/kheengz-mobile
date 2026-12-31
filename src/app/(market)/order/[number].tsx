@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePalette } from "@/constants/brand";
@@ -24,6 +24,8 @@ export default function Order() {
   const { number, placed } = useLocalSearchParams<{ number: string; placed?: string }>();
   const [payPhone, setPayPhone] = useState("");
   const [busy, setBusy] = useState(false);
+  // Only for a pull: the page also looks by itself, quietly.
+  const [pulled, setPulled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The order as last seen on this phone opens at once (market/api.ts keptAnswer); Kheengz is asked behind it.
   const { query: asked, keep } = keptAnswer(`order:${number}`, () => buying.show(number));
@@ -72,7 +74,8 @@ export default function Order() {
   const prompt = data.payment?.status === "Pending" ? data.payment : null;
 
   return (
-    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 12, gap: 12 }} >
+    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 12, gap: 12 }}
+      refreshControl={<RefreshControl refreshing={pulled} onRefresh={() => { setPulled(true); void order.refetch().finally(() => setPulled(false)); }} tintColor={p.brand} colors={[p.brand]} />}>
       <Stack.Screen options={{ title: `Order ${data.number}` }} />
       <OfflineLine offline={offline} />
       {placed === "1" && !waiting && (
