@@ -1,9 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, type ColorValue } from "react-native";
 import { usePalette } from "@/constants/brand";
-import { Icon } from "@/components/ui/Icon";
 
 const GOLD = "#D99A1C";
 const WORDS = ["Bad", "Not good", "It is fine", "Good", "Excellent"];
+
+/** One filled star. Android's icon font has only outlines, and a row of outlines is hard to count. */
+export function Star({ size, color }: { size: number; color: ColorValue }) {
+  return <Text allowFontScaling={false} accessible={false} style={{ width: size, height: size, color, fontSize: size * 1.05, lineHeight: size * 1.08, textAlign: "center", includeFontPadding: false, transform: [{ translateY: -size * 0.07 }] }}>★</Text>;
+}
 
 /** Stars out of five; a part of a star shows as that part of it. */
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
@@ -14,10 +18,10 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
         const share = Math.min(1, Math.max(0, value - (n - 1)));
         return (
           <View key={n} style={{ width: size, height: size }}>
-            <Icon name="star" size={size} color={p.border} />
+            <Star size={size} color={p.border} />
             {share > 0 && (
               <View style={[StyleSheet.absoluteFill, { width: size * share, overflow: "hidden" }]}>
-                <Icon name="star" size={size} color={GOLD} />
+                <Star size={size} color={GOLD} />
               </View>
             )}
           </View>
@@ -33,7 +37,7 @@ export function StarsLine({ rating, count, size = 13 }: { rating: number | null 
   if (rating == null || !count) return null;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }} accessible accessibilityLabel={`${rating.toFixed(1)} of 5 stars, ${count} ${count === 1 ? "review" : "reviews"}`}>
-      <Icon name="star" size={size} color={GOLD} />
+      <Star size={size} color={GOLD} />
       <Text style={{ color: p.muted, fontSize: size - 1 }}>{`${rating.toFixed(1)} (${count})`}</Text>
     </View>
   );
@@ -47,7 +51,7 @@ export function StarPicker({ value, onChange }: { value: number; onChange: (star
       <View style={{ flexDirection: "row", gap: 4 }} accessibilityRole="radiogroup" accessibilityLabel="How many stars">
         {[1, 2, 3, 4, 5].map((n) => (
           <Pressable key={n} onPress={() => onChange(n)} accessibilityRole="radio" accessibilityState={{ checked: value === n }} accessibilityLabel={`${n} ${n === 1 ? "star" : "stars"}: ${WORDS[n - 1]}`} style={styles.star}>
-            <Icon name="star" size={38} color={n <= value ? GOLD : p.border} />
+            <Star size={38} color={n <= value ? GOLD : p.border} />
           </Pressable>
         ))}
       </View>

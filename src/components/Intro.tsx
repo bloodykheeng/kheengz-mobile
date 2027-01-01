@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { SplashScreen } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import Animated, { Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import { Icon } from "@/components/ui/Icon";
 import { IntroWords } from "@/components/IntroWords";
@@ -71,6 +72,7 @@ export function Intro({ ready }: { ready: boolean }) {
 
   return (
     <Animated.View exiting={liftAway} style={[StyleSheet.absoluteFill, styles.screen]} accessible accessibilityLabel={`Kheengz. ${TAGLINE} ${SUBLINE}`}>
+      <StatusBar style="light" />
       <View style={styles.centre}>
         <Animated.View style={crownStyle}>
           <Icon name="crown" size={44} color={GOLD} />

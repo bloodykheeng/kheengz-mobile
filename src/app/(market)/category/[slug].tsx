@@ -28,7 +28,7 @@ export default function Category() {
     <View style={{ gap: 10, marginBottom: 4 }}>
       <OfflineLine offline={pages.some((pg) => pg.offline)} />
       {category?.parent && (
-        <Pressable onPress={() => go(category.parent!.slug, category.parent!.name)} accessibilityRole="button" hitSlop={6}>
+        <Pressable onPress={() => category.parent && go(category.parent.slug, category.parent.name)} accessibilityRole="button" hitSlop={6}>
           <Text style={{ color: p.brandText, fontWeight: "700" }}>{`‹ ${category.parent.name}`}</Text>
         </Pressable>
       )}

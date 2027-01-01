@@ -1,6 +1,7 @@
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
+import { allowedToPick } from "@/lib/photos";
 import { ApiError } from "@/lib/api";
 import { answerOf, apiBase, buyerHeaders, pagesQuery, request } from "@/market/api";
 import type { BuyerComment, BuyerOrder, BuyerProfile, CommentsPage, CommentThread, Media, MediaLimits, RepliesPage, ReportReason, ReviewsPage, ReviewSort } from "@/market/types";
@@ -33,8 +34,7 @@ export const LIMITS: MediaLimits = { max_files: 6, photo_mb: 15, videos: true, v
  * what was left out and why.
  */
 export async function pickMedia(from: "camera" | "gallery", room: number, limits: MediaLimits): Promise<{ picked: Picked[]; problem: string | null }> {
-  const allowed = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (!allowed.granted) return { picked: [], problem: from === "camera" ? "Kheengz may not use the camera. Allow it in the phone's settings." : "Kheengz may not see your photos. Allow it in the phone's settings." };
+  if (!(await allowedToPick(from))) return { picked: [], problem: from === "camera" ? "Kheengz may not use the camera. Allow it in the phone's settings." : "Kheengz may not see your photos. Allow it in the phone's settings." };
   const mediaTypes: ImagePicker.MediaType[] = limits.videos ? ["images", "videos"] : ["images"];
   const result =
     from === "camera"

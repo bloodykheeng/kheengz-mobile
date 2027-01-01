@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DarkTheme, DefaultTheme, SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { useColorScheme } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { makeQueryClient } from "@/lib/queryClient";
 import { SessionProvider, useSession } from "@/ctx";
@@ -27,6 +28,8 @@ export default function Root() {
   return (
     <ThemeChoiceProvider>
       <QueryClientProvider client={queryClient}>
+        {/* First in its parent: a page or a photo full screen sets its own, and the clock goes back to this after it. */}
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
         <ThemeProvider value={scheme === "dark" ? DarkTheme : DefaultTheme}>
           <DialogProvider>
             <SessionProvider>

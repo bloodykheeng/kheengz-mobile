@@ -12,7 +12,7 @@ function ChatButton({ unread, onPress }: { unread: number; onPress: () => void }
   return (
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={unread ? `Messages, ${unread} new` : "Messages"} style={styles.button}>
       <Icon name="chat" size={24} color={p.text} />
-      {unread > 0 && <View style={[styles.dot, { backgroundColor: p.gold, borderColor: p.card }]}><Text style={styles.count}>{unread > 99 ? "99+" : unread}</Text></View>}
+      {unread > 0 && <View style={[styles.dot, { backgroundColor: p.gold, borderColor: p.card }]}><Text allowFontScaling={false} style={styles.count}>{unread > 99 ? "99+" : unread}</Text></View>}
     </Pressable>
   );
 }

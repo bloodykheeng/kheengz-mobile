@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
@@ -37,6 +37,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { Pending } from "@/components/ui/Pending";
 import { FormTextField } from "@/components/ui/TextField";
+import { AboveKeyboard } from "@/components/ui/keyboard";
+import { allowedToPick } from "@/lib/photos";
 
 /** At most this many photos a product (Product::MAX_PHOTOS on the API). */
 const MAX_PHOTOS = 10;
@@ -90,9 +92,8 @@ export default function ProductScreen() {
 
   const pick = async (from: "camera" | "gallery") => {
     setAdding(false);
-    const allowed = from === "camera" ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!allowed.granted) {
-      await dialog.notice({ title: from === "camera" ? "The camera is off for Kheengz" : "Photos are off for Kheengz", message: "Allow it in the phone's Settings > Apps > Expo Go (later: Kheengz) > Permissions, then try again." });
+    if (!(await allowedToPick(from))) {
+      await dialog.notice({ title: from === "camera" ? "The camera is off for Kheengz" : "Photos are off for Kheengz", message: "Allow it in the phone's Settings > Apps > Kheengz > Permissions, then try again." });
       return;
     }
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 1, allowsEditing: true, aspect: [1, 1] };
@@ -255,7 +256,7 @@ export default function ProductScreen() {
         )}
       </ScrollView>
 
-      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
+      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)} statusBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setAdding(false)} accessibilityLabel="Close">
           <View style={[styles.sheet, { backgroundColor: p.card }]}>
             <View style={styles.sheetHead}>
@@ -410,7 +411,7 @@ function StockSheet({ product, variant, action, onClose }: { product: SaleProduc
   const p = usePalette();
   const meta = ACTIONS.find((a) => a.value === action) ?? ACTIONS[0];
   const home = product.locations.find((l) => l.is_default) ?? product.locations[0];
-  const { control, handleSubmit } = useForm<SheetValues>({
+  const { control, handleSubmit, setFocus } = useForm<SheetValues>({
     resolver: zodResolver(sheetSchema(action, variant, (locationId) => freeAt(variant, locationId))),
     defaultValues: { reason: "Received", quantity: "", locationId: home?.id ?? "", toLocationId: "", note: "" },
     mode: "onTouched",
@@ -426,8 +427,9 @@ function StockSheet({ product, variant, action, onClose }: { product: SaleProduc
   });
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+    // Not `autoFocus` on the box: in a pop-up Android shows no keyboard for it until the pop-up is fully shown.
+    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent onShow={() => void setTimeout(() => setFocus("quantity"), 50)}>
+      <AboveKeyboard foot style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: p.card }]}>
           <View style={styles.sheetHead}>
             <Text style={[styles.sheetTitle, { color: p.text }]}>{meta.label}</Text>
@@ -437,6 +439,7 @@ function StockSheet({ product, variant, action, onClose }: { product: SaleProduc
           </View>
           <Text style={{ color: p.muted }}>{`${product.name}${variant.label ? ` (${variant.label})` : ""}. ${meta.detail}`}</Text>
 
+          <ScrollView style={styles.sheetBody} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
           {action === "add" && (
             <Controller
               control={control}
@@ -491,10 +494,10 @@ function StockSheet({ product, variant, action, onClose }: { product: SaleProduc
             keyboardType="decimal-pad"
             transform={(t) => t.replace(/[^0-9.]/g, "")}
             placeholder="Enter the quantity"
-            autoFocus
             hint={action === "count" ? `The phone has ${words(onHandAt(variant, locationId))} on hand; the difference is recorded.` : undefined}
           />
           <FormTextField control={control} name="note" label="Note (optional)" placeholder="Enter a note" />
+          </ScrollView>
           <View style={styles.actions}>
             <View style={{ flex: 1 }}>
               <Button variant="secondary" label="Cancel" onPress={onClose} />
@@ -504,7 +507,7 @@ function StockSheet({ product, variant, action, onClose }: { product: SaleProduc
             </View>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </AboveKeyboard>
     </Modal>
   );
 }
@@ -540,7 +543,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { minHeight: 40, borderRadius: 999, borderWidth: 1, paddingHorizontal: 14, justifyContent: "center" },
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 12 },
+  sheetBody: { flexGrow: 0, flexShrink: 1 },
+  sheet: { maxHeight: "94%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 12 },
   sheetHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   sheetTitle: { fontSize: 19, fontWeight: "800", flex: 1 },
 });

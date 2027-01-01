@@ -8,6 +8,7 @@ import { market } from "@/market/api";
 import { ListControls } from "@/market/ListControls";
 import type { Sort } from "@/market/types";
 import { OfflineLine, ProductGrid } from "@/market/ui";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /**
  * Search by name, 2 letters or more, more as the list scrolls: every shop's products, or one shop's (`shop`, opened
@@ -32,7 +33,7 @@ export default function Search() {
   const products = pages.flatMap((pg) => pg.data.data);
 
   return (
-    <View style={{ flex: 1, backgroundColor: p.background }}>
+    <AboveKeyboard style={{ backgroundColor: p.background }}>
       <Stack.Screen options={{ title: shop && name ? name : "Search" }} />
       <View style={[styles.box, { backgroundColor: p.card, borderColor: p.border }]}>
         <Icon name="search" size={20} color={p.muted} />
@@ -53,7 +54,7 @@ export default function Search() {
         }
         empty={q.length < 2 ? "Type at least 2 letters." : results.isError ? (results.error instanceof Error ? results.error.message : "Search did not work.") : `Nothing matches "${q}". Try a shorter word.`}
       />
-    </View>
+    </AboveKeyboard>
   );
 }
 

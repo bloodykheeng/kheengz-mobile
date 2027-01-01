@@ -1,8 +1,7 @@
-import { useCallback, useRef, useState, type ComponentRef } from "react";
-import { FlatList, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useRef, useState } from "react";
+import { FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Stack } from "expo-router";
 import { Image } from "expo-image";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePalette } from "@/constants/brand";
 import { ApiError, mediaUrl } from "@/lib/api";
 import { ugx } from "@/lib/format";
@@ -15,6 +14,7 @@ import type { Media } from "@/market/types";
 import type { Card, ChatMessage, ChatSource, Unsent } from "@/chat/types";
 import { useChat } from "@/chat/useChat";
 import { Recorder, VoiceNote } from "@/chat/Voice";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 const time = (iso: string) => {
   const d = new Date(iso);
@@ -43,13 +43,9 @@ export function Chat({ source, id, title, card, onProduct, onOrder }: {
   onOrder: (order: NonNullable<ChatMessage["order"]>) => void;
 }) {
   const p = usePalette();
-  const insets = useSafeAreaInsets();
   const { chat, unsent, send, retry, drop, older, loadingOlder } = useChat(source, id);
   const [about, setAbout] = useState<Card | null>(card ?? null);
   const list = useRef<FlatList<Line>>(null);
-  const root = useRef<ComponentRef<typeof View>>(null);
-  // How far down the screen the chat begins (the header), for the keyboard to push it up by the right amount.
-  const [top, setTop] = useState(0);
 
   const conversation = chat.data?.conversation;
   const other = conversation?.with;
@@ -60,7 +56,7 @@ export function Chat({ source, id, title, card, onProduct, onOrder }: {
   ].reverse();
 
   return (
-    <View ref={root} style={{ flex: 1, backgroundColor: p.background }} onLayout={() => root.current?.measureInWindow((_x, y) => setTop(y))}>
+    <AboveKeyboard foot style={{ backgroundColor: p.card }}>
       <Stack.Screen
         options={{
           title: other?.name ?? title ?? "Chat",
@@ -70,7 +66,7 @@ export function Chat({ source, id, title, card, onProduct, onOrder }: {
             ) : null,
         }}
       />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={top}>
+      <View style={{ flex: 1, backgroundColor: p.background }}>
         {!chat.data && chat.isError && unsent.length === 0 ? (
           <View style={styles.empty}>
             <Text style={{ color: p.text, textAlign: "center" }}>{chat.error instanceof ApiError ? chat.error.message : "The messages did not load."}</Text>
@@ -103,8 +99,7 @@ export function Chat({ source, id, title, card, onProduct, onOrder }: {
           />
         )}
         {chat.isError && chat.data && <Text style={{ color: p.muted, textAlign: "center", fontSize: 12, paddingBottom: 4 }}>{chat.error instanceof ApiError && chat.error.offline ? "Waiting for network" : "Trying again"}</Text>}
-        {/* The box keeps clear of the phone's own bar at the bottom. */}
-        <View style={{ paddingBottom: insets.bottom, backgroundColor: p.card, borderTopWidth: 1, borderTopColor: p.border }}>
+        <View style={{ backgroundColor: p.card, borderTopWidth: 1, borderTopColor: p.border }}>
           {chat.data && (
             <Composer
               limits={chat.data.limits}
@@ -118,8 +113,8 @@ export function Chat({ source, id, title, card, onProduct, onOrder }: {
             />
           )}
         </View>
-      </KeyboardAvoidingView>
-    </View>
+      </View>
+    </AboveKeyboard>
   );
 }
 
@@ -129,10 +124,11 @@ function Bubble({ message: m, seen, onProduct, onOrder }: { message: ChatMessage
   const soft = m.mine ? "rgba(255,255,255,0.8)" : p.muted;
   const inset = { backgroundColor: m.mine ? "rgba(0,0,0,0.18)" : p.background };
   const pictures = m.media.filter((f) => f.kind !== "Voice") as Media[];
+  const { product, order } = m;
   return (
     <View style={[styles.bubble, m.mine ? [styles.mine, { backgroundColor: p.brand }] : [styles.theirs, { backgroundColor: p.card, borderColor: p.border, borderWidth: 1 }]]}>
       {m.product && (
-        <Pressable onPress={() => onProduct(m.product!.shop_slug, m.product!.slug)} accessibilityRole="button" accessibilityLabel={`Open ${m.product.name}`} style={[styles.card, inset]}>
+        <Pressable onPress={() => product && onProduct(product.shop_slug, product.slug)} accessibilityRole="button" accessibilityLabel={`Open ${m.product.name}`} style={[styles.card, inset]}>
           {m.product.photo_url && <Image source={{ uri: mediaUrl(m.product.photo_url) }} style={styles.thumb} contentFit="cover" cachePolicy="disk" />}
           <View style={{ flexShrink: 1 }}>
             <Text style={{ color: fg, fontWeight: "700" }} numberOfLines={2}>{m.product.name}</Text>
@@ -141,7 +137,7 @@ function Bubble({ message: m, seen, onProduct, onOrder }: { message: ChatMessage
         </Pressable>
       )}
       {m.order && (
-        <Pressable onPress={() => onOrder(m.order!)} accessibilityRole="button" accessibilityLabel={`Open order ${m.order.reference}`} style={[styles.card, inset]}>
+        <Pressable onPress={() => order && onOrder(order)} accessibilityRole="button" accessibilityLabel={`Open order ${m.order.reference}`} style={[styles.card, inset]}>
           <Icon name="receipt" size={22} color={fg} />
           <View style={{ flexShrink: 1 }}>
             <Text style={{ color: fg, fontWeight: "700" }}>{m.order.reference}</Text>
@@ -197,7 +193,7 @@ function Composer({ limits, about, onDropAbout, onSend }: { limits: Parameters<t
   const [attaching, setAttaching] = useState(false);
   const [recording, setRecording] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const something = body.trim() !== "" || files.length > 0 || about !== null;
+  const something = body.trim() !== "" || files.length > 0; // a card alone says nothing; it goes along with words or a voice note
   const stopped = useCallback((why: string) => {
     setProblem(why);
     setRecording(false);

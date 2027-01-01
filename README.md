@@ -95,6 +95,36 @@ runs the whole business from the phone, without the web, offline first. The plan
    ```
    Changes show on the phone as you save. After changing `.env` or adding a package, stop and start Expo again.
 
+## With the phone on a USB cable
+
+Nothing depends on the computer's Wi-Fi address: set `EXPO_PUBLIC_API_URL=http://127.0.0.1:8000/api` in `.env`, then
+
+```
+adb reverse tcp:8081 tcp:8081
+adb reverse tcp:8000 tcp:8000
+npx expo start --port 8081 --localhost
+adb shell am start -a android.intent.action.VIEW -d "exp://127.0.0.1:8081" host.exp.exponent
+```
+
+"No internet" without touching the phone's Wi-Fi: `adb reverse --remove tcp:8000`, and the second line again to bring
+it back.
+
+## The finished app
+
+Expo Go hides faults (permissions, the opening screen, speed). `scripts/build-android.sh` builds a practice app on this PC,
+without Expo's servers, as **Kheengz practice** (`com.kheengz.practice`), beside the real one and signed with Android's
+public test key:
+
+```
+bash scripts/build-android.sh http://127.0.0.1:8000/api
+adb install -r /c/kz/android/app/build/outputs/apk/release/app-release.apk
+```
+
+It works in `C:\kz` (Windows refuses long paths), needs Android Studio, its SDK with CMake 4, and about 4 GB of free
+memory: close the servers and Chrome first. It ends by reading the app's permissions and refuses one that lost the
+microphone or asks for the whole gallery. Before the real one: our own signing key, kept in two places outside every
+repository, and the real `android.package`.
+
 ## Checks (one at a time: the development PC is small)
 
 ```
@@ -125,6 +155,7 @@ npx expo export --platform android --output-dir %TEMP%\kheengz-bundle   # proves
 | `src/components/PhotoViewer.tsx`, `src/components/ui/Pending.tsx` | Photos full screen with zoom; the small clock for work not sent yet |
 | `src/lib/stock.ts` | Add stock, Count, Damaged, Move: their words, and the change applied to the phone's copy at once |
 | `src/app/(app)/more.tsx` | The account, Sign out, the app's version and server |
+| `src/components/ui/keyboard.tsx` | `AboveKeyboard` and `useFoot`: every screen or sheet with a box to type in. Never `KeyboardAvoidingView` or the bottom safe area there |
 | `src/components/ui/` | The form pieces every screen uses: TextField (label, red border and message, Show / Hide), Button, Notice, ChoiceCards and Checkbox, AuthScaffold, Icon (SF Symbols / Material Symbols) |
 | `src/db/local.ts` | The phone's database: orders and products as Kheengz sent them, the outbox of work not yet accepted (moves, sales, stock changes, photos), where each download stopped; wiped when the person signs out or another person signs in, kept when Kheengz stops taking the token (the same person carries on) |
 | `src/sync/` | The sync engine (outbox first, then a probe and pages by cursor, ids still in reach), its store and `useLocalRead`, the first-download gate, the sync line |

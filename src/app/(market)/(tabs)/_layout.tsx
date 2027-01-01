@@ -1,10 +1,10 @@
 import { useEffect } from "react";
-import { Text } from "react-native";
 import { router, Tabs } from "expo-router";
 import { useSession } from "@/ctx";
 import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 import { BrandTitle } from "@/components/HeaderTitles";
+import { TabLabel, useBadgeStyle } from "@/components/TabParts";
 import { BuyerChatButton } from "@/chat/ChatButton";
 import { cartCount, lastSide, useMarketRead } from "@/market/store";
 
@@ -15,6 +15,7 @@ import { cartCount, lastSide, useMarketRead } from "@/market/store";
 export default function MarketTabs() {
   const p = usePalette();
   const { token, isLoading } = useSession();
+  const badge = useBadgeStyle();
   const inCart = useMarketRead("cart-count", cartCount);
 
   // When the app opens, and when someone signs in (signing in sets the side to the shop): the shop side if it is theirs.
@@ -31,10 +32,7 @@ export default function MarketTabs() {
         tabBarActiveTintColor: p.brandText,
         tabBarInactiveTintColor: p.muted,
         tabBarStyle: { backgroundColor: p.card, borderTopColor: p.border },
-        // Five tabs on a narrow phone (360 wide, common in Uganda): a label shrinks a little to stay whole, never "Categ...".
-        tabBarLabel: ({ color, children }) => (
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color, fontSize: 12, fontWeight: "600" }}>{children}</Text>
-        ),
+        tabBarLabel: ({ color, children }) => <TabLabel color={color}>{children}</TabLabel>,
         tabBarItemStyle: { paddingHorizontal: 0 },
         sceneStyle: { backgroundColor: p.background },
       }}
@@ -47,7 +45,7 @@ export default function MarketTabs() {
           title: "Cart",
           tabBarIcon: ({ color }) => <Icon name="cart" size={24} color={color} />,
           tabBarBadge: inCart > 0 ? inCart : undefined,
-          tabBarBadgeStyle: { backgroundColor: p.gold, color: "#1F1300", fontWeight: "700" },
+          tabBarBadgeStyle: badge,
           tabBarAccessibilityLabel: inCart > 0 ? `Cart, ${inCart} ${inCart === 1 ? "item" : "items"}` : "Cart",
         }}
       />

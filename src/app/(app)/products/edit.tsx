@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useFieldArray, useForm, useWatch, type Control, type FieldErrors } from "react-hook-form";
@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { StepBar, StepFooter } from "@/components/ui/Steps";
 import { FormTextField } from "@/components/ui/TextField";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /** The API's limits (Product::MAX_OPTIONS, MAX_VARIANTS; ProductVariant::MAX_PRICE_BREAKS). */
 const MAX_OPTIONS = 3;
@@ -260,10 +261,10 @@ export default function EditProduct() {
   const details = values.categoryId ? detailsFor(kit, values.categoryId) : [];
 
   return (
-    <SafeAreaView edges={["bottom"]} style={[styles.screen, { backgroundColor: p.background }]}>
+    <AboveKeyboard foot style={[styles.screen, { backgroundColor: p.background }]}>
       <Stack.Screen options={{ title: existing ? `Edit ${existing.name}` : "Add product" }} />
       <StepBar steps={STEPS.map((title, i) => ({ title, wrong: isSubmitted && wrongSteps.has(i), seen: seen.includes(i) }))} current={step} onGo={go} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.screen}>
+      <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {step === 0 && (
             <>
@@ -409,10 +410,10 @@ export default function EditProduct() {
           onBack={step > 0 ? () => go(step - 1) : undefined}
           next={step < STEPS.length - 1 ? <Button label="Next" onPress={() => go(step + 1)} /> : <Button label={existing ? "Save changes" : "Add product"} onPress={() => void save()} />}
         />
-      </KeyboardAvoidingView>
+      </View>
 
       {pickingCategory && <CategoryPicker kit={kit} shop={shop ?? (kit.shops.length === 1 ? kit.shops[0] : null)} current={values.categoryId ?? ""} onPick={chooseCategory} onClose={() => setPickingCategory(false)} />}
-    </SafeAreaView>
+    </AboveKeyboard>
   );
 }
 
@@ -685,7 +686,7 @@ function CategoryPicker({ kit, shop, current, onPick, onClose }: { kit: Catalogu
   })();
 
   return (
-    <Modal visible animationType="slide" onRequestClose={back}>
+    <Modal visible animationType="slide" onRequestClose={back} statusBarTranslucent>
       <SafeAreaView style={[styles.screen, { backgroundColor: p.background }]}>
         <View style={[styles.pickerHead, { borderColor: p.border, backgroundColor: p.card }]}>
           {(at || q || asking) && (

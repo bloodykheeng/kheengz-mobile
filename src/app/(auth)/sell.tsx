@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -14,6 +13,7 @@ import { FormTextField } from "@/components/ui/TextField";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Checkbox, ChoiceCards } from "@/components/ui/Choice";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /** A NIN as printed on the national ID: 14 letters and digits starting CM or CF (spaces allowed while typing). */
 const NIN = /^C[MF][A-Z0-9]{12}$/;
@@ -94,9 +94,9 @@ export default function Sell() {
 
   const off = isSubmitting;
   return (
-    <SafeAreaView edges={["bottom"]} style={[styles.screen, { backgroundColor: p.background }]}>
+    <AboveKeyboard foot style={[styles.screen, { backgroundColor: p.background }]}>
       <StepBar steps={STEPS.map((title, i) => ({ title, wrong: isSubmitted && wrongSteps.has(i), seen: seen.includes(i) }))} current={step} onGo={go} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.screen}>
+      <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {step === 0 && (
             <>
@@ -144,7 +144,7 @@ export default function Sell() {
             </FormSection>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
       <StepFooter
         summary={
           <>
@@ -155,7 +155,7 @@ export default function Sell() {
         onBack={step > 0 ? () => go(step - 1) : undefined}
         next={step < STEPS.length - 1 ? <Button label="Next" onPress={() => go(step + 1)} /> : <Button label="Apply to sell" busyLabel="Sending…" busy={off} onPress={() => void submit()} />}
       />
-    </SafeAreaView>
+    </AboveKeyboard>
   );
 }
 

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Linking, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
@@ -22,6 +22,7 @@ import { SyncLine } from "@/sync/SyncLine";
 import { Button } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { Pending } from "@/components/ui/Pending";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /** The words on each move's button, as the web dashboard says them. */
 const MOVE_LABEL: Partial<Record<ShopOrderStatus, string>> = {
@@ -279,8 +280,8 @@ function MoveSheet({ to, order, onClose, onSend }: {
   });
 
   return (
-    <Modal visible={!!to} animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.backdrop}>
+    <Modal visible={!!to} animationType="slide" transparent onRequestClose={close} statusBarTranslucent>
+      <AboveKeyboard foot style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: p.card }]}>
           <View style={styles.sheetHead}>
             <Text style={[styles.sheetTitle, { color: p.text }]}>{to ? MOVE_LABEL[to] : ""}</Text>
@@ -289,6 +290,8 @@ function MoveSheet({ to, order, onClose, onSend }: {
             </Pressable>
           </View>
           <Text style={{ color: p.muted }}>{order.local ? "This order" : `Order ${order.reference}`}</Text>
+          {/* Saved riders grow with the shop: the list scrolls, the buttons stay. */}
+          <ScrollView style={styles.sheetBody} contentContainerStyle={{ gap: 10 }} keyboardShouldPersistTaps="handled">
           {sendingOut ? (
             <>
               {riders.isError && !riders.data && <Notice tone="info">Saved riders need the network. Type the rider below; they are saved for next time.</Notice>}
@@ -315,6 +318,7 @@ function MoveSheet({ to, order, onClose, onSend }: {
           ) : (
             <FormTextField control={control} name="reason" label="Why?" placeholder="Enter the reason" multiline hint="A few words, sent to the buyer." />
           )}
+          </ScrollView>
           <View style={styles.sheetButtons}>
             <View style={{ flex: 1 }}>
               <Button variant="secondary" label="Not now" onPress={close} />
@@ -324,7 +328,7 @@ function MoveSheet({ to, order, onClose, onSend }: {
             </View>
           </View>
         </View>
-      </KeyboardAvoidingView>
+      </AboveKeyboard>
     </Modal>
   );
 }
@@ -343,7 +347,8 @@ const styles = StyleSheet.create({
   secondary: { minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   centre: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 },
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" },
-  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 10 },
+  sheetBody: { flexGrow: 0, flexShrink: 1 },
+  sheet: { maxHeight: "94%", borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, gap: 10 },
   sheetTitle: { fontSize: 19, fontWeight: "800", flex: 1 },
   sheetHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   choice: { borderWidth: 1, borderRadius: 12, padding: 12 },

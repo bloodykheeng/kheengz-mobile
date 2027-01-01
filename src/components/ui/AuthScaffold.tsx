@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { usePalette } from "@/constants/brand";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /**
  * The frame of the screens before signing in: the Kheengz mark, a title and one line under it, then the form,
@@ -10,8 +10,8 @@ import { usePalette } from "@/constants/brand";
 export function AuthScaffold({ title, lead, children, footer, mark = true }: { title: string; lead?: string; children: ReactNode; footer?: ReactNode; mark?: boolean }) {
   const p = usePalette();
   return (
-    <SafeAreaView edges={["bottom", "left", "right"]} style={[styles.screen, { backgroundColor: p.background }]}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.screen}>
+    <AboveKeyboard foot style={[styles.screen, { backgroundColor: p.background }]}>
+      <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {mark && (
             <View style={[styles.mark, { backgroundColor: p.brand }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -25,8 +25,8 @@ export function AuthScaffold({ title, lead, children, footer, mark = true }: { t
           <View style={styles.form}>{children}</View>
           {footer && <View style={styles.footer}>{footer}</View>}
         </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      </View>
+    </AboveKeyboard>
   );
 }
 

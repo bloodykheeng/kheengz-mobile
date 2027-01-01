@@ -357,6 +357,8 @@ export interface CommentsPage {
 }
 
 export interface RepliesPage {
+  /** What they answer: a comment, or a review with its stars. */
+  about: Said & { rating: number | null };
   data: BuyerComment[];
   meta: PageMeta;
 }

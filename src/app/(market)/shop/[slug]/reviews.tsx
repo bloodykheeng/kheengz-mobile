@@ -7,6 +7,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { feedback } from "@/market/feedback";
 import { ReviewCard } from "@/market/Post";
 import { Stars } from "@/market/Stars";
+import { setGlimpse } from "@/market/store";
 import { REVIEW_SORTS, type ReviewSort } from "@/market/types";
 import { OfflineLine } from "@/market/ui";
 
@@ -71,7 +72,10 @@ export default function Reviews() {
             )}
           </View>
         }
-        renderItem={({ item }) => <ReviewCard review={item} showProduct={!product} onReply={() => router.push({ pathname: "/shop/[slug]/comments", params: { slug, ...(product ? { product } : {}), review: item.id } })} />}
+        renderItem={({ item }) => <ReviewCard review={item} showProduct={!product} onReply={() => {
+          setGlimpse(`said:${item.id}`, item);
+          router.push({ pathname: "/shop/[slug]/comments", params: { slug, ...(product ? { product } : {}), review: item.id } });
+        }} />}
         ListEmptyComponent={
           query.isPending ? <CardSkeleton /> : query.isError ? (
             <Text style={{ color: p.danger, textAlign: "center" }}>{query.error instanceof Error ? query.error.message : "The reviews did not load."}</Text>

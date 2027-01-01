@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -30,6 +30,7 @@ export default function Shop() {
   const pages = products.data?.pages ?? [];
   const where = s?.locations.find((l) => l.is_default) ?? s?.locations[0];
   const color = card?.look.primary ?? p.brand;
+  const dark = useColorScheme() === "dark";
 
   const header = (
     <View style={{ gap: 12, marginBottom: 4 }}>
@@ -57,7 +58,7 @@ export default function Shop() {
         </View>
       )}
       {s?.description ? <Text style={{ color: p.text }}>{s.description}</Text> : null}
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {([["chat", "Chat"], ["reviews", "Reviews"], ["comments", "Comments"]] as const).map(([page, label]) => (
           <Pressable key={page} onPress={() => (page === "chat" ? router.push({ pathname: "/chat", params: { shop: slug, name: card?.name ?? "" } }) : router.push({ pathname: page === "reviews" ? "/shop/[slug]/reviews" : "/shop/[slug]/comments", params: { slug } }))} accessibilityRole="button" accessibilityLabel={page === "chat" ? `Chat with ${card?.name ?? "this shop"}` : `${label} of ${card?.name ?? "this shop"}`}
             style={({ pressed }) => [styles.chip, { flexGrow: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10, backgroundColor: p.card, borderColor: p.border, opacity: pressed ? 0.85 : 1 }]}>
@@ -84,7 +85,7 @@ export default function Shop() {
     <>
       <Stack.Screen options={{
           title: card?.name ?? "Shop",
-          headerTintColor: color,
+          headerTintColor: dark ? p.brandText : color, // a shop's own colour is chosen for white
           headerRight: () => (
             <Pressable onPress={() => router.push({ pathname: "/search", params: { shop: slug, name: card?.name ?? "" } })} accessibilityRole="button" accessibilityLabel={`Search ${card?.name ?? "this shop"}`} hitSlop={10}>
               <Icon name="search" size={22} color={p.text} />

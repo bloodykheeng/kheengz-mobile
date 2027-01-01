@@ -6,6 +6,7 @@ import { Bell } from "@/components/Bell";
 import { ShopChatButton } from "@/chat/ChatButton";
 import { BrandTitle, ShopsTitle } from "@/components/HeaderTitles";
 import { RecordButton } from "@/components/RecordButton";
+import { TabLabel, useBadgeStyle } from "@/components/TabParts";
 
 /**
  * The tabs: a bar at the bottom with one tab per area (plan-mobile-app.md §1). Inner pages (an order, notifications)
@@ -14,6 +15,7 @@ import { RecordButton } from "@/components/RecordButton";
  */
 export default function TabsLayout() {
   const p = usePalette();
+  const badge = useBadgeStyle();
   const waiting = useOrderCounts().Placed ?? 0;
 
   return (
@@ -25,7 +27,7 @@ export default function TabsLayout() {
         tabBarActiveTintColor: p.brandText,
         tabBarInactiveTintColor: p.muted,
         tabBarStyle: { backgroundColor: p.card, borderTopColor: p.border },
-        tabBarLabelStyle: { fontSize: 12, fontWeight: "600" },
+        tabBarLabel: ({ color, children }) => <TabLabel color={color}>{children}</TabLabel>,
         sceneStyle: { backgroundColor: p.background },
       }}
     >
@@ -39,7 +41,7 @@ export default function TabsLayout() {
           headerRight: () => <RecordButton />,
           tabBarIcon: ({ color }) => <Icon name="orders" size={24} color={color} />,
           tabBarBadge: waiting > 0 ? waiting : undefined,
-          tabBarBadgeStyle: { backgroundColor: p.gold, color: "#1F1300", fontWeight: "700" },
+          tabBarBadgeStyle: badge,
           tabBarAccessibilityLabel: waiting > 0 ? `Orders, ${waiting} to confirm` : "Orders",
         }}
       />

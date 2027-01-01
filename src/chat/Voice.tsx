@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
+import { AppState, Pressable, StyleSheet, Text, View } from "react-native";
+import { getRecordingPermissionsAsync, RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 import { usePalette } from "@/constants/brand";
 import { Icon } from "@/components/ui/Icon";
 
@@ -19,12 +19,13 @@ function Playing({ uri, seconds, color }: { uri: string; seconds: number | null;
     player.play();
   }, [player]);
   const length = status.duration || seconds || 0;
+  const over = !status.playing && length > 0 && status.currentTime >= length - 0.1;
   const toggle = async () => {
     if (status.playing) return player.pause();
-    if (status.didJustFinish || (length > 0 && status.currentTime >= length - 0.1)) await player.seekTo(0);
+    if (over) await player.seekTo(0);
     player.play();
   };
-  return <Bar icon={status.playing ? "pause" : "play"} label={status.playing ? "Pause the voice note" : "Play the voice note"} share={length ? Math.min(1, status.currentTime / length) : 0} text={clock(status.playing || status.currentTime > 0 ? status.currentTime : length)} color={color} onPress={() => void toggle()} />;
+  return <Bar icon={status.playing ? "pause" : "play"} label={status.playing ? "Pause the voice note" : "Play the voice note"} share={length && !over ? Math.min(1, status.currentTime / length) : 0} text={clock(!over && (status.playing || status.currentTime > 0) ? status.currentTime : length)} color={color} onPress={() => void toggle()} />;
 }
 
 function Bar({ icon, label, share, text, color, onPress }: { icon: "play" | "pause"; label: string; share: number; text: string; color: string; onPress: () => void }) {
@@ -40,6 +41,8 @@ function Bar({ icon, label, share, text, color, onPress }: { icon: "play" | "pau
   );
 }
 
+const NOT_ALLOWED = "Kheengz may not use the microphone. Allow it in the phone's settings.";
+
 /** Recording a voice note, in place of the message box: throw it away, or send it. Starts as it is drawn. */
 export function Recorder({ maxSeconds, onDone, onProblem }: { maxSeconds: number; onDone: (uri: string | null) => void; onProblem: (problem: string) => void }) {
   const p = usePalette();
@@ -49,11 +52,18 @@ export function Recorder({ maxSeconds, onDone, onProblem }: { maxSeconds: number
 
   useEffect(() => {
     let left = false;
+    // Android's question closed with Back is never answered, and is not asked again until the app restarts. While the
+    // question is up the app is not in front; in front for two looks and still waiting means no answer is coming.
+    let quiet = 0;
+    const look = setInterval(() => {
+      quiet = AppState.currentState === "active" ? quiet + 1 : 0;
+      if (quiet === 2) void getRecordingPermissionsAsync().then((may) => !may.granted && !left && onProblem(NOT_ALLOWED));
+    }, 1000);
     void (async () => {
       try {
         const allowed = await requestRecordingPermissionsAsync();
         if (left) return;
-        if (!allowed.granted) return onProblem("Kheengz may not use the microphone. Allow it in the phone's settings.");
+        if (!allowed.granted) return onProblem(NOT_ALLOWED);
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
         await recorder.prepareToRecordAsync();
         if (left) return;
@@ -65,12 +75,14 @@ export function Recorder({ maxSeconds, onDone, onProblem }: { maxSeconds: number
     })();
     return () => {
       left = true;
+      clearInterval(look);
       // Back to the loudspeaker for what is played next.
       void setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
     };
   }, [maxSeconds, onProblem, recorder]);
 
   const finish = async (keep: boolean) => {
+    if (!ready) return onDone(null);
     try {
       await recorder.stop();
     } catch {
@@ -83,7 +95,7 @@ export function Recorder({ maxSeconds, onDone, onProblem }: { maxSeconds: number
     <View style={styles.recorder}>
       <Pressable onPress={() => void finish(false)} accessibilityRole="button" accessibilityLabel="Throw the voice note away" style={styles.round}><Icon name="trash" size={22} color={p.danger} /></Pressable>
       <View style={[styles.dot, { opacity: ready ? 1 : 0.3 }]} />
-      <Text style={{ color: p.text, flex: 1, fontSize: 16 }} accessibilityLiveRegion="polite">{`${full ? "As long as it can be" : "Recording"} ${clock(state.durationMillis / 1000)}`}</Text>
+      <Text style={{ color: p.text, flex: 1, fontSize: 16 }} accessibilityLiveRegion="polite">{ready ? `${full ? "As long as it can be" : "Recording"} ${clock(state.durationMillis / 1000)}` : "Waiting for the microphone"}</Text>
       <Pressable onPress={() => void finish(true)} disabled={!ready} accessibilityRole="button" accessibilityLabel="Send the voice note" style={[styles.round, { backgroundColor: p.brand, opacity: ready ? 1 : 0.5 }]}><Icon name="send" size={20} color={p.onBrand} /></Pressable>
     </View>
   );

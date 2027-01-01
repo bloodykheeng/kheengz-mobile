@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from "react-hook-form";
@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { StepBar, StepFooter } from "@/components/ui/Steps";
 import { FormTextField } from "@/components/ui/TextField";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 const CHANNEL_VALUES = ["Walk-in", "Phone call", "WhatsApp"] as const;
 const PAYMENT_VALUES = ["Pay on delivery", "Cash", "Mobile Money to the shop"] as const;
@@ -160,9 +161,9 @@ export default function RecordSale() {
   const linesMessage = errors.lines?.root?.message ?? errors.lines?.message;
 
   return (
-    <SafeAreaView edges={["bottom"]} style={[styles.screen, { backgroundColor: p.background }]}>
+    <AboveKeyboard foot style={[styles.screen, { backgroundColor: p.background }]}>
       <StepBar steps={STEPS.map((title, i) => ({ title, wrong: isSubmitted && wrongSteps.has(i), seen: seen.includes(i) }))} current={step} onGo={go} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.screen}>
+      <View style={styles.screen}>
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {!shop && <Notice tone="warning">This phone has no products yet. Add them on the website, then sync.</Notice>}
 
@@ -299,14 +300,14 @@ export default function RecordSale() {
             </>
           )}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
       <StepFooter
         summary={<Text style={{ color: p.text, fontWeight: "800", fontSize: 16 }}>{`Total ${ugx(itemsTotal + deliveryFee)}`}</Text>}
         onBack={step > 0 ? () => go(step - 1) : undefined}
         next={step < STEPS.length - 1 ? <Button label="Next" onPress={() => go(step + 1)} /> : <Button label={walkIn ? "Record the sale" : "Record the order"} onPress={() => void save()} disabled={!shop} />}
       />
       {shop && <ProductPicker shopId={shop.id} visible={picking} onClose={() => setPicking(false)} onPick={add} />}
-    </SafeAreaView>
+    </AboveKeyboard>
   );
 }
 
@@ -320,7 +321,7 @@ function ProductPicker({ shopId, visible, onClose, onPick }: { shopId: string; v
   const none = (v: SaleVariant) => v.track_stock && v.free !== null && Number(v.free) <= 0;
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <SafeAreaView style={[styles.screen, { backgroundColor: p.background }]}>
         <View style={[styles.pickerHead, { borderColor: p.border, backgroundColor: p.card }]}>
           <Text style={[styles.pickerTitle, { color: p.text }]}>Add a product</Text>

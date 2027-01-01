@@ -55,6 +55,10 @@ Read first, in this order:
 - **Inner pages open over the tabs, full screen, without the tab bar** (bloodykheeng, 14 Dec 2026): tab screens live in
   `src/app/(app)/(tabs)/`; an order, notifications and every page opened from a tab are screens of `(app)/_layout.tsx`'s
   stack. Every list says how many it shows of how many ("Showing 20 of 312") and loads more as it scrolls.
+- **The keyboard** (1 Jan 2027, seen on the S10): every screen or sheet with a box is inside `AboveKeyboard`
+  (`src/components/ui/keyboard.tsx`), with `foot` when it reaches the phone's bottom; never `KeyboardAvoidingView`, never
+  the bottom safe area. In a `Modal`, never `autoFocus`: focus the box in `onShow`, or Android shows no keyboard. Text is
+  never changed while it is typed; tidy it when it is sent.
 - **Test it yourself on bloodykheeng's Android phone over USB** before saying a screen works (adb screenshots, taps,
   Wi-Fi off for offline): coding notes `reactnative-expo/test-on-a-usb-phone-with-adb.md`.
 - Test on a phone with Expo Go (`npx expo start`, scan the QR code); a development build only once native modules

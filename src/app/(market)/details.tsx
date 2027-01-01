@@ -10,8 +10,9 @@ import { TextField } from "@/components/ui/TextField";
 import { keptAnswer } from "@/market/api";
 import { ConfirmPhone } from "@/market/ConfirmPhone";
 import { feedback } from "@/market/feedback";
-import { buyerConfirmed, setBuyerToken, useMarketRead } from "@/market/store";
+import { buyerConfirmed, knowBuyer, setBuyerToken, useMarketRead } from "@/market/store";
 import type { BuyerProfile } from "@/market/types";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /**
  * The buyer's own details (D58): name, email and, only if they want to give it, their date of birth with a birthday SMS.
@@ -25,26 +26,28 @@ export default function Details() {
   const me = useQuery({ ...asked, enabled: confirmed });
 
   return (
-    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: "My details" }} />
-      {!confirmed ? (
-        <ConfirmPhone why="Your details belong to your number: we send a code by SMS to prove it is yours, once." onConfirmed={() => void me.refetch()} />
-      ) : me.data ? (
-        <>
-          <DetailsForm buyer={me.data} onSaved={(next) => { client.setQueryData(asked.queryKey, next); keep(next); }} />
-          <Pressable onPress={() => void setBuyerToken(null)} accessibilityRole="button" hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
-            <Text style={{ color: p.brandText, fontWeight: "700", textAlign: "center" }}>{`Not ${me.data.phone}? Use another number`}</Text>
-          </Pressable>
-        </>
-      ) : me.isError ? (
-        <View style={{ gap: 12 }}>
-          <Text style={{ color: p.danger, textAlign: "center" }}>{me.error instanceof Error ? me.error.message : "Your details did not load."}</Text>
-          <Button variant="secondary" label="Try again" onPress={() => void me.refetch()} />
-        </View>
-      ) : (
-        <FormSkeletonLine />
-      )}
-    </ScrollView>
+    <AboveKeyboard style={{ backgroundColor: p.background }}>
+      <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 16, gap: 16 }} keyboardShouldPersistTaps="handled">
+        <Stack.Screen options={{ title: "My details" }} />
+        {!confirmed ? (
+          <ConfirmPhone why="Your details belong to your number: we send a code by SMS to prove it is yours, once." onConfirmed={() => void me.refetch()} />
+        ) : me.data ? (
+          <>
+            <DetailsForm buyer={me.data} onSaved={(next) => { client.setQueryData(asked.queryKey, next); keep(next); knowBuyer({ name: next.name ?? "", phone: next.phone, email: next.email ?? "" }); }} />
+            <Pressable onPress={() => void setBuyerToken(null)} accessibilityRole="button" hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
+              <Text style={{ color: p.brandText, fontWeight: "700", textAlign: "center" }}>{`Not ${me.data.phone}? Use another number`}</Text>
+            </Pressable>
+          </>
+        ) : me.isError ? (
+          <View style={{ gap: 12 }}>
+            <Text style={{ color: p.danger, textAlign: "center" }}>{me.error instanceof Error ? me.error.message : "Your details did not load."}</Text>
+            <Button variant="secondary" label="Try again" onPress={() => void me.refetch()} />
+          </View>
+        ) : (
+          <FormSkeletonLine />
+        )}
+      </ScrollView>
+    </AboveKeyboard>
   );
 }
 

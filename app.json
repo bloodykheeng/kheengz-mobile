@@ -17,7 +17,10 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "output": "server",
@@ -37,9 +40,17 @@
       "expo-sqlite",
       "expo-video",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Kheengz sends the photos and videos you choose with a message, a review or a product.",
+          "cameraPermission": "Kheengz takes the photos and videos you send with a message, a review or a product.",
+          "microphonePermission": "Kheengz records the sound of your voice notes and videos."
+        }
+      ],
+      [
         "expo-audio",
         {
-          "microphonePermission": "Kheengz records the voice notes you send in a chat.",
+          "microphonePermission": "Kheengz records the sound of your voice notes and videos.",
           "enableBackgroundPlayback": false
         }
       ]

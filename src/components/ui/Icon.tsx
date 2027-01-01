@@ -1,5 +1,5 @@
 import { SymbolView } from "expo-symbols";
-import type { ColorValue, StyleProp, ViewStyle } from "react-native";
+import { Platform, useWindowDimensions, type ColorValue, type StyleProp, type ViewStyle } from "react-native";
 
 /**
  * The app's icons: SF Symbols on iPhone, Material Symbols on Android (expo-symbols, bundled in Expo Go). One name
@@ -63,6 +63,8 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
+/** Drawn at its own size whatever the phone's letters are: on Android an icon is a letter of a font, and big letters cut it in half. */
 export function Icon({ name, size = 20, color, style }: { name: IconName; size?: number; color: ColorValue; style?: StyleProp<ViewStyle> }) {
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color} style={[{ width: size, height: size }, style]} />;
+  const { fontScale } = useWindowDimensions();
+  return <SymbolView name={ICONS[name]} size={Platform.OS === "android" ? size / fontScale : size} tintColor={color} style={[{ width: size, height: size }, style]} />;
 }

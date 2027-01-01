@@ -23,7 +23,7 @@ export function MediaRow({ media, by }: { media: Media[]; by: string }) {
   const photos = media.filter((m) => m.kind === "Photo" && m.url);
   return (
     <>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8 }}>
         {media.map((m) =>
           m.status !== "Ready" || !m.url ? (
             <View key={m.id} style={[styles.tile, styles.wait, { backgroundColor: p.background, borderColor: p.border }]}>

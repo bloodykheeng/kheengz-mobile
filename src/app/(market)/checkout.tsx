@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { FlatList, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/Icon";
 import { buying } from "@/market/api";
 import { buyerDetails, cart, forgetPlace, rememberOrder, removeFromCart, saveBuyerDetails, savedPlaces, savePlace, useMarketRead } from "@/market/store";
 import type { Fulfilment, Gateway, PayMethod, QuoteShop, ShopChoice } from "@/market/types";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /** How a way to pay reads to the buyer, as on the website. */
 function payLabel(method: PayMethod, fulfilment: Fulfilment | null): { title: string; detail: string } {
@@ -49,6 +50,7 @@ export default function Checkout() {
   const [gateway, setGateway] = useState<Gateway | null>(null);
   const [payPhone, setPayPhone] = useState("");
   const [picking, setPicking] = useState(false);
+  const streetBox = useRef<ComponentRef<typeof TextInput>>(null);
   const [placing, setPlacing] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -108,11 +110,17 @@ export default function Checkout() {
     }
   };
 
+  // As the list closes Android would put the cursor in the page's first box, the phone number: go on to the street instead.
+  const leavePicker = () => {
+    setPicking(false);
+    setTimeout(() => (street.trim() ? Keyboard.dismiss() : streetBox.current?.focus()), 400);
+  };
+
   const field = [styles.input, { color: p.text, borderColor: p.border, backgroundColor: p.card }];
 
   return (
-    <SafeAreaView edges={["bottom"]} style={{ flex: 1, backgroundColor: p.background }}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+    <AboveKeyboard foot style={{ flex: 1, backgroundColor: p.background }}>
+      <View style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
           <Card title="You">
             <Label text="Phone number" />
@@ -149,7 +157,7 @@ export default function Checkout() {
               <Icon name="chevronRight" size={18} color={p.muted} />
             </Pressable>
             <Label text="Street, building or landmark" />
-            <TextInput value={street} onChangeText={setStreet} placeholder="Enter the street, plot or building" placeholderTextColor={p.muted} style={field} accessibilityLabel="Street, building or landmark" />
+            <TextInput ref={streetBox} value={street} onChangeText={setStreet} placeholder="Enter the street, plot or building" placeholderTextColor={p.muted} style={field} accessibilityLabel="Street, building or landmark" />
             {error?.field("street") && <Text style={{ color: p.danger }}>{error.field("street")}</Text>}
             <Label text="Directions for the rider (optional)" />
             <TextInput value={directions} onChangeText={setDirections} placeholder="Enter directions for the rider" placeholderTextColor={p.muted} style={field} accessibilityLabel="Directions" />
@@ -200,10 +208,10 @@ export default function Checkout() {
           />
           {missing.length > 0 && <Text style={{ color: p.muted, fontSize: 13, textAlign: "center" }}>{`Still needed: ${missing.join(", ")}.`}</Text>}
         </View>
-      </KeyboardAvoidingView>
+      </View>
 
-      {picking && <PlacePicker onPick={(pl) => { setArea(pl); setPicking(false); }} onClose={() => setPicking(false)} />}
-    </SafeAreaView>
+      {picking && <PlacePicker onPick={(pl) => { setArea(pl); leavePicker(); }} onClose={leavePicker} />}
+    </AboveKeyboard>
   );
 }
 
@@ -277,13 +285,15 @@ function PlacePicker({ onPick, onClose }: { onPick: (place: { id: string; label:
   const p = usePalette();
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
+  const box = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     const t = setTimeout(() => setSearch(typed.trim()), 300);
     return () => clearTimeout(t);
   }, [typed]);
   const places = useQuery({ queryKey: ["places", search], queryFn: () => buying.places(search) });
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    // Not `autoFocus`: in a pop-up Android gives the box the cursor and no keyboard, until the pop-up is fully shown.
+    <Modal visible animationType="slide" onRequestClose={onClose} statusBarTranslucent onShow={() => void setTimeout(() => box.current?.focus(), 50)}>
       <SafeAreaView style={{ flex: 1, backgroundColor: p.background }}>
         <View style={[styles.pickerHead, { borderColor: p.border, backgroundColor: p.card }]}>
           <Text style={{ color: p.text, fontSize: 19, fontWeight: "800", flex: 1 }}>Your area</Text>
@@ -291,7 +301,7 @@ function PlacePicker({ onPick, onClose }: { onPick: (place: { id: string; label:
         </View>
         <View style={[styles.select, { margin: 12, borderColor: p.border, backgroundColor: p.card }]}>
           <Icon name="search" size={18} color={p.muted} />
-          <TextInput value={typed} onChangeText={setTyped} autoFocus placeholder="Search your village, town or area" placeholderTextColor={p.muted} style={{ flex: 1, color: p.text, fontSize: 15, paddingVertical: 8 }} accessibilityLabel="Search places" />
+          <TextInput ref={box} value={typed} onChangeText={setTyped} placeholder="Search your village, town or area" placeholderTextColor={p.muted} style={{ flex: 1, color: p.text, fontSize: 15, paddingVertical: 8 }} accessibilityLabel="Search places" />
         </View>
         <FlatList
           data={places.data?.data ?? []}

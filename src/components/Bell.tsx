@@ -19,7 +19,7 @@ export function Bell() {
       <Icon name="bell" size={24} color={p.text} />
       {unread > 0 && (
         <View style={[styles.dot, { backgroundColor: p.gold, borderColor: p.card }]}>
-          <Text style={styles.count}>{unread > 99 ? "99+" : unread}</Text>
+          <Text allowFontScaling={false} style={styles.count}>{unread > 99 ? "99+" : unread}</Text>
         </View>
       )}
     </Pressable>

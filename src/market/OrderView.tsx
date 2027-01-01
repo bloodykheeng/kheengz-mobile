@@ -3,7 +3,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { usePalette } from "@/constants/brand";
 import { dateTime, localPhone, ugx } from "@/lib/format";
 import { Icon } from "@/components/ui/Icon";
-import { Stars } from "@/market/Stars";
+import { Star, Stars } from "@/market/Stars";
 import type { BuyerOrder, OrderPart, OwnReview, ShopOrderStatus } from "@/market/types";
 
 /** What each step means to the buyer, in plain words. */
@@ -102,7 +102,7 @@ function Rate({ label, what, review, onPress }: { label: string; what: string; r
   if (review?.hidden_reason) return <Text style={{ color: p.muted, fontSize: 13 }}>{`Kheengz hid your review: ${review.hidden_reason}`}</Text>;
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={review ? `Change your review of ${what}` : `${label}: ${what}`} hitSlop={6} style={[styles.row, { minHeight: 36 }]}>
-      {review ? <Stars value={review.rating} size={16} /> : <Icon name="star" size={18} color="#D99A1C" />}
+      {review ? <Stars value={review.rating} size={16} /> : <Star size={18} color="#D99A1C" />}
       <Text style={{ color: p.brandText, fontWeight: "700" }}>{review ? "Change" : label}</Text>
     </Pressable>
   );
@@ -113,7 +113,7 @@ function Call({ label, phone }: { label: string; phone: string }) {
   return (
     <Pressable onPress={() => void Linking.openURL(`tel:+${phone.replace(/\D/g, "")}`)} accessibilityRole="button" accessibilityLabel={`${label}, ${localPhone(phone)}`} style={styles.row} hitSlop={6}>
       <Icon name="phone" size={18} color={p.brandText} />
-      <Text style={{ color: p.brandText, fontWeight: "700" }}>{`${label}: ${localPhone(phone)}`}</Text>
+      <Text style={{ color: p.brandText, fontWeight: "700", flexShrink: 1 }}>{`${label}: ${localPhone(phone)}`}</Text>
     </Pressable>
   );
 }

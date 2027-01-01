@@ -93,7 +93,7 @@ function AccountStep({ onSent }: { onSent: (account: string, note: string) => vo
 
   return (
     <>
-      <FormTextField control={control} name="email" label="Email, phone or username" icon="person" placeholder="Enter your email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!isSubmitting} returnKeyType="send" onSubmitEditing={() => void send()} />
+      <FormTextField control={control} name="email" label="Email, phone or username" icon="person" placeholder="Enter your email, phone or username" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" editable={!isSubmitting} returnKeyType="send" onSubmitEditing={() => void send()} />
       {formError && <Notice tone="danger">{formError}</Notice>}
       <Button label="Send the code" busyLabel="Sending…" busy={isSubmitting} onPress={() => void send()} />
     </>

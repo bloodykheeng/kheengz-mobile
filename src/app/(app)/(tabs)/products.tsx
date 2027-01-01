@@ -191,7 +191,7 @@ function FilterSheet({
   const shopSections = sections.find((s) => s.id === shopId)?.sections ?? [];
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.backdrop}>
         <View style={[styles.sheet, { backgroundColor: p.card }]}>
           <View style={styles.sheetHead}>

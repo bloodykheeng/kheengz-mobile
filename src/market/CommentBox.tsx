@@ -8,7 +8,7 @@ import { TextField } from "@/components/ui/TextField";
 import { ConfirmPhone } from "@/market/ConfirmPhone";
 import { feedback, type Picked } from "@/market/feedback";
 import { MediaPicker } from "@/market/MediaRow";
-import { buyerConfirmed } from "@/market/store";
+import { buyerConfirmed, buyerDetails, knowBuyer } from "@/market/store";
 import type { MediaLimits } from "@/market/types";
 
 /**
@@ -19,7 +19,7 @@ export function CommentBox({ shop, product, about, label, limits, onPosted }: { 
   const p = usePalette();
   const [body, setBody] = useState("");
   const [files, setFiles] = useState<Picked[]>([]);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => buyerDetails()?.name ?? "");
   const [step, setStep] = useState<"write" | "phone" | "name">("write");
   const [id, setId] = useState(ulid);
   const [busy, setBusy] = useState(false);
@@ -31,6 +31,7 @@ export function CommentBox({ shop, product, about, label, limits, onPosted }: { 
     setError(null);
     try {
       await feedback.comment(shop, product, { id, body: body.trim(), name: name.trim(), files, ...about });
+      knowBuyer({ name: name.trim() });
       setBody("");
       setFiles([]);
       setId(ulid());

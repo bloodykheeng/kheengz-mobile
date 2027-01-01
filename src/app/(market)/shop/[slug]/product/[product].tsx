@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
@@ -29,6 +29,7 @@ function firstChoice(product: StoreProduct): string[] {
  */
 export default function Product() {
   const p = usePalette();
+  const dark = useColorScheme() === "dark";
   const { width } = useWindowDimensions();
   const { slug, product: productSlug } = useLocalSearchParams<{ slug: string; product: string }>();
   // A product seen before opens with its kept copy (market/api.ts); one never opened here draws the tile that was
@@ -86,7 +87,7 @@ export default function Product() {
 
   return (
     <View style={{ flex: 1, backgroundColor: p.background }}>
-      <Stack.Screen options={{ title: product.shop.name, headerTintColor: product.shop.look.primary }} />
+      <Stack.Screen options={{ title: product.shop.name, headerTintColor: dark ? p.brandText : product.shop.look.primary }} />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         <OfflineLine offline={!!query.data?.offline} />
         <FlatList

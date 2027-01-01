@@ -12,6 +12,7 @@ import { feedback, LIMITS, type Picked, type Rated } from "@/market/feedback";
 import { MediaPicker } from "@/market/MediaRow";
 import { StarPicker } from "@/market/Stars";
 import type { BuyerOrder } from "@/market/types";
+import { AboveKeyboard } from "@/components/ui/keyboard";
 
 /**
  * Rating something from an order that was handed over (D57), or the shop it came from: stars, words, photos and video.
@@ -56,19 +57,21 @@ export default function Rate() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 16, gap: 18 }} keyboardShouldPersistTaps="handled">
-      <Stack.Screen options={{ title: own ? "Your review" : item ? "Rate it" : "Rate the shop" }} />
-      <Text style={{ color: p.text, fontSize: 19, fontWeight: "800", textAlign: "center" }}>{item ? (line?.product_name ?? "") : shopPart ? `${shopPart.shop.name}: service and ${shopPart.fulfilment === "Delivery" ? "delivery" : "collection"}` : ""}</Text>
-      <StarPicker value={stars} onChange={(n) => { setRating(n); setError(null); }} />
-      <TextField label="Tell others about it (optional)" value={body ?? own?.body ?? ""} onChangeText={setBody} multiline maxLength={2000} placeholder="Write what was good or bad about it" hint="Everyone can read it, with your first name and one letter." editable={!busy} />
-      <MediaPicker files={files} onChange={setFiles} limits={order?.media_limits ?? LIMITS} kept={(own?.media ?? []).filter((m) => !removed.includes(m.id))} onRemoveKept={(id) => setRemoved((r) => [...r, id])} disabled={busy} />
-      {error && <Text style={{ color: p.danger }}>{error}</Text>}
-      <View style={styles.buttons}>
-        <Button label={own ? "Save" : "Post review"} busy={busy} busyLabel={files.length ? "Sending..." : "Saving..."}
-          onPress={() => (stars === 0 ? setError("Choose how many stars.") : void run(() => feedback.rate(number, about, { rating: stars, body: (body ?? own?.body ?? "").trim(), files, remove: removed })))} />
-        {own && <Button variant="danger" label="Remove your review" disabled={busy} onPress={() => void remove()} />}
-      </View>
-    </ScrollView>
+    <AboveKeyboard style={{ backgroundColor: p.background }}>
+      <ScrollView style={{ backgroundColor: p.background }} contentContainerStyle={{ padding: 16, gap: 18 }} keyboardShouldPersistTaps="handled">
+        <Stack.Screen options={{ title: own ? "Your review" : item ? "Rate it" : "Rate the shop" }} />
+        <Text style={{ color: p.text, fontSize: 19, fontWeight: "800", textAlign: "center" }}>{item ? (line?.product_name ?? "") : shopPart ? `${shopPart.shop.name}: service and ${shopPart.fulfilment === "Delivery" ? "delivery" : "collection"}` : ""}</Text>
+        <StarPicker value={stars} onChange={(n) => { setRating(n); setError(null); }} />
+        <TextField label="Tell others about it (optional)" value={body ?? own?.body ?? ""} onChangeText={setBody} multiline maxLength={2000} placeholder="Write what was good or bad about it" hint="Everyone can read it, with your first name and one letter." editable={!busy} />
+        <MediaPicker files={files} onChange={setFiles} limits={order?.media_limits ?? LIMITS} kept={(own?.media ?? []).filter((m) => !removed.includes(m.id))} onRemoveKept={(id) => setRemoved((r) => [...r, id])} disabled={busy} />
+        {error && <Text style={{ color: p.danger }}>{error}</Text>}
+        <View style={styles.buttons}>
+          <Button label={own ? "Save" : "Post review"} busy={busy} busyLabel={files.length ? "Sending..." : "Saving..."}
+            onPress={() => (stars === 0 ? setError("Choose how many stars.") : void run(() => feedback.rate(number, about, { rating: stars, body: (body ?? own?.body ?? "").trim(), files, remove: removed })))} />
+          {own && <Button variant="danger" label="Remove your review" disabled={busy} onPress={() => void remove()} />}
+        </View>
+      </ScrollView>
+    </AboveKeyboard>
   );
 }
 

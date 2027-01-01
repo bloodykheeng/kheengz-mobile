@@ -163,6 +163,19 @@ export interface BuyerDetails {
 export const buyerDetails = (): BuyerDetails | null => kvGet<BuyerDetails | null>("buyer", null);
 export const saveBuyerDetails = (details: BuyerDetails) => kvSet("buyer", details);
 
+/** Said somewhere else in the app (a number confirmed, a name on a comment): checkout need not ask for it again. */
+export function knowBuyer(said: { name?: string; phone?: string; email?: string }): void {
+  const now = buyerDetails();
+  saveBuyerDetails({
+    name: now?.name || said.name || "",
+    phone: now?.phone || said.phone || "",
+    email: now?.email || said.email || "",
+    area: now?.area ?? null,
+    street: now?.street ?? "",
+    directions: now?.directions ?? "",
+  });
+}
+
 /** Where this phone's orders were delivered, the latest first: home, work, a parent's. Typed once, tapped after. */
 export type SavedPlace = { area: { id: string; label: string }; street: string; directions: string };
 const samePlace = (a: SavedPlace, b: SavedPlace) => a.area.id === b.area.id && a.street.trim().toLowerCase() === b.street.trim().toLowerCase();

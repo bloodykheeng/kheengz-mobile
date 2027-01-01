@@ -5,11 +5,12 @@ import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { buying } from "@/market/api";
+import { buyerDetails, knowBuyer } from "@/market/store";
 
 /** The number, a code by SMS, the code (D40): asked once, then this phone keeps the proof for 90 days. */
 export function ConfirmPhone({ why, onConfirmed }: { why: string; onConfirmed: () => void }) {
   const p = usePalette();
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(() => buyerDetails()?.phone ?? "");
   const [sent, setSent] = useState<{ token: string; sent_to: string } | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,7 @@ export function ConfirmPhone({ why, onConfirmed }: { why: string; onConfirmed: (
       ) : (
         <>
           <TextField label={`The code sent to ${sent.sent_to}`} value={code} onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" placeholder="Enter the 6-digit code" error={error ?? undefined} />
-          <Button label="Confirm" busy={busy} disabled={code.length !== 6} onPress={() => void run(async () => { await buying.confirmCode(sent.token, code); onConfirmed(); })} />
+          <Button label="Confirm" busy={busy} disabled={code.length !== 6} onPress={() => void run(async () => { await buying.confirmCode(sent.token, code); knowBuyer({ phone: phone.trim() }); onConfirmed(); })} />
           <Pressable onPress={() => { setSent(null); setCode(""); setError(null); }} accessibilityRole="button" hitSlop={8}>
             <Text style={{ color: p.brandText, fontWeight: "700", textAlign: "center" }}>Use another number</Text>
           </Pressable>
